@@ -3,6 +3,7 @@
   "display_name": "Tradewind: River and Canal Villages",
   "slug": "river-and-canal-villages",
   "summary": "Canal and river towns join the village list: a stone town on a river with a dug canal loop, quays, ship-arch bridges and the biome's own houses.",
+  "tagline": "Canal towns with quays, boat-high bridges and a river through",
   "license_id": "MIT",
   "version_from": "gradle.properties",
   "jar": "build/libs/canal-towns-neoforge-1.21.1-{version}.jar",

@@ -31,9 +31,9 @@ description='''Canal and river towns as a real village structure: a level stone 
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    modId="tradewindlib"
+    modId="tradewind_lib"
     type="required"
-    versionRange="[0.3.0,)"
+    versionRange="[0.4.0,)"
     ordering="AFTER"
     side="BOTH"
 

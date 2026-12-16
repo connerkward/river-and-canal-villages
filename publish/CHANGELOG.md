@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Jar name: `canal-towns-neoforge-1.21.1-<version>.jar`.
 
+## [0.7.1]
+
+### Changed
+- `/canaltowns place` now flags the hand placement through Tradewind Lib (`TradewindLib.forcedPlacement()`), so Rugged Cliff Villages can follow it. Needs Tradewind Lib 0.4.0 (mod id `tradewind_lib`).
+
 ## [0.7.0]
 
 First public release, for Minecraft 1.21.1 on NeoForge. Needs Lithostitched and Tradewind Lib 0.3.0.

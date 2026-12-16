@@ -69,7 +69,7 @@ public final class SitesCommand {
         var src = c.getSource();
         Thread t = new Thread(() -> {
             CanalTowns.FORCE.set(true);
-            try { scan(level, at, r, structure, msg -> level.getServer().execute(() -> src.sendSystemMessage(Component.literal(msg)))); }
+            try (var forced = io.github.connerkward.tradewindlib.TradewindLib.forcePlacement()) { scan(level, at, r, structure, msg -> level.getServer().execute(() -> src.sendSystemMessage(Component.literal(msg)))); }
             finally { RUNNING.set(false); }
         }, "canaltowns-sites");
         t.setDaemon(true); t.start();
@@ -160,6 +160,7 @@ public final class SitesCommand {
         java.util.function.Consumer<String> say = m -> { CanalTowns.LOG.info("[canaltowns] place {}", m); src.sendSystemMessage(Component.literal(m)); };
         Thread t = new Thread(() -> {
             CanalTowns.FORCE.set(true);
+            io.github.connerkward.tradewindlib.TradewindLib.forcePlacement();   // thread ends after this run; Cliff reads TradewindLib.forcedPlacement()
             CanalTowns.MILLS_BESIDE.set(millsBeside);
             CanalTowns.MILLS_BESIDE_ID.set(besideId);
             var gen = level.getChunkSource().getGenerator();
