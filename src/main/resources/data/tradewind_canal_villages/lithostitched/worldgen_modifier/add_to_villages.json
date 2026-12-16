@@ -1,0 +1,14 @@
+{
+  "type": "lithostitched:add_structure_set_entries",
+  "structure_sets": "minecraft:villages",
+  "entries": [
+    {
+      "structure": "tradewind_canal_villages:canal_town",
+      "weight": 4000
+    },
+    {
+      "structure": "tradewind_canal_villages:canal_town_razed",
+      "weight": 540
+    }
+  ]
+}

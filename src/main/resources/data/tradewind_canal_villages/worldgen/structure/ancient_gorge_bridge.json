@@ -1,0 +1,8 @@
+{
+  "type": "tradewind_canal_villages:bridge",
+  "variant": "ancient_gorge",
+  "biomes": "#minecraft:is_overworld",
+  "step": "surface_structures",
+  "terrain_adaptation": "none",
+  "spawn_overrides": {}
+}

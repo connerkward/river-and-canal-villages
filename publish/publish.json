@@ -1,0 +1,53 @@
+{
+  "mod_id": "tradewind_canal_villages",
+  "display_name": "Tradewind: River and Canal Villages",
+  "slug": "river-and-canal-villages",
+  "summary": "Canal and river towns join the village list: a stone town on a river with a dug canal loop, quays, ship-arch bridges and the biome's own houses.",
+  "license_id": "MIT",
+  "version_from": "gradle.properties",
+  "jar": "build/libs/canal-towns-neoforge-1.21.1-{version}.jar",
+  "client_side": "required",
+  "server_side": "required",
+  "modrinth_categories": [
+    "worldgen",
+    "adventure"
+  ],
+  "curseforge_categories": [
+    "World Gen"
+  ],
+  "dependencies": [
+    {
+      "name": "Lithostitched",
+      "modrinth": "lithostitched",
+      "curseforge": "lithostitched",
+      "type": "required"
+    },
+    {
+      "name": "Tradewind Lib",
+      "modrinth": "tradewind-lib",
+      "curseforge": "tradewind-lib",
+      "type": "required"
+    }
+  ],
+  "links": {
+    "source": "https://github.com/connerkward/river-and-canal-villages",
+    "issues": "https://github.com/connerkward/river-and-canal-villages/issues"
+  },
+  "listing": {
+    "modrinth": "publish/MODRINTH.md",
+    "curseforge": "publish/CURSEFORGE.md",
+    "changelog": "publish/CHANGELOG.md",
+    "icon": "publish/icon.png",
+    "banner": "publish/banner.png"
+  },
+  "gallery": [],
+  "export": {
+    "exclude": [
+      "build/**",
+      "run/**",
+      ".gradle/**",
+      "libs/**"
+    ],
+    "jar_exclude": []
+  }
+}

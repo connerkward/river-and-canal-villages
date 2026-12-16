@@ -1,0 +1,8 @@
+{
+  "type": "tradewind_canal_villages:abridged_bridge",
+  "biomes": "#tradewind_canal_villages:abridged/has_bridges",
+  "step": "surface_structures",
+  "terrain_adaptation": "none",
+  "spawn_overrides": {},
+  "max_chunk_radius": 4
+}

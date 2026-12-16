@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "tradewind_canal_villages:ancient_gorge_bridge",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 28,
+    "separation": 12,
+    "salt": 1347293,
+    "exclusion_zone": {
+      "other_set": "minecraft:villages",
+      "chunk_count": 8
+    }
+  }
+}

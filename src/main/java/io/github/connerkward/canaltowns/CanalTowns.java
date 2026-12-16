@@ -1,0 +1,422 @@
+package io.github.connerkward.canaltowns;
+
+import io.github.connerkward.tradewindlib.BridgePiece;
+
+import io.github.connerkward.tradewindlib.KitBridgePiece;
+
+import io.github.connerkward.tradewindlib.SettlementSupportFeature;
+
+import io.github.connerkward.tradewindlib.SiteRules;
+
+import io.github.connerkward.tradewindlib.RuinProcessor;
+
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import java.util.List;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import org.slf4j.Logger;
+
+/**
+ * Canal and river towns as a real village structure (DECISIONS 2026-12-07, Conner: "I just want there to be a random
+ * chance that these occur"). One structure type, {@code tradewind_canal_villages:canal_town}, joins the {@code minecraft:villages}
+ * structure set and the {@code #minecraft:village} tag. It only generates where a sea-level river runs past flat
+ * village land; otherwise the set falls through to the ordinary villages at that grid cell.
+ */
+@Mod(CanalTowns.MODID)
+public final class CanalTowns {
+    public static final String MODID = "tradewind_canal_villages";
+    /** The rugged/highland structures live in their own mod (Tradewind: Rugged Cliff Villages, mod id tradewind_cliff_villages); /canaltowns place rugged looks them up by this namespace. */
+    public static final String HIGHLAND = "tradewind_cliff_villages";
+    public static final Logger LOG = LogUtils.getLogger();
+
+    static final DeferredRegister<StructureType<?>> TYPES = DeferredRegister.create(Registries.STRUCTURE_TYPE, MODID);
+    static final DeferredRegister<StructurePieceType> PIECES = DeferredRegister.create(Registries.STRUCTURE_PIECE, MODID);
+    static final DeferredRegister<StructureProcessorType<?>> PROCESSORS = DeferredRegister.create(Registries.STRUCTURE_PROCESSOR, MODID);
+    static { PROCESSORS.register("ruin", () -> RuinProcessor.TYPE); }
+    static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, MODID);
+    static {
+        FEATURES.register("settlement_support", () -> new SettlementSupportFeature(NoneFeatureConfiguration.CODEC));
+        FEATURES.register("village_spikes", () -> new VillageSpikesFeature(NoneFeatureConfiguration.CODEC));
+    }
+    static { FEATURES.register("town_clear", () -> new TownClearFeature(NoneFeatureConfiguration.CODEC)); }
+
+    public static final DeferredHolder<StructureType<?>, StructureType<CanalTownStructure>> CANAL_TOWN =
+            TYPES.register("canal_town", () -> () -> CanalTownStructure.CODEC);
+    public static final DeferredHolder<StructureType<?>, StructureType<BridgeStructure>> BRIDGE =
+            TYPES.register("bridge", () -> () -> BridgeStructure.CODEC);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> BRIDGE_PART =
+            PIECES.register("bridge_part", () -> (StructurePieceType) BridgePiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> OLD_CITY =
+            PIECES.register("old_city", () -> (StructurePieceType) OldCityPiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> RUIN_PIECE =
+            PIECES.register("ruin", () -> (StructurePieceType) RuinPiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> KIT_BRIDGE =
+            PIECES.register("kit_bridge", () -> (StructurePieceType) KitBridgePiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> DRAWBRIDGE =
+            PIECES.register("drawbridge", () -> (StructurePieceType) DrawbridgePiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> TOWN_WALL =
+            PIECES.register("town_wall", () -> (StructurePieceType) TownWallPiece::new);
+
+    // ---- config (common: read by world generation on every side) ----
+    static final ModConfigSpec.Builder B = new ModConfigSpec.Builder();
+    /** Master switch: false = the structure never finds a site (the set falls through to ordinary villages). */
+    public static final ModConfigSpec.BooleanValue ENABLED = B
+            .comment("Generate canal/river towns in new chunks. false = never (ordinary villages only).")
+            .define("enabled", true);
+    /** Chance a village grid cell whose site qualifies (river past flat land) becomes a canal town. */
+    public static final ModConfigSpec.DoubleValue CHANCE = B
+            .comment("Chance that a village grid cell on a qualifying river site becomes a canal town (0..1).",
+                     "The site test (sea-level river past flat village land) runs only after this roll passes.")
+            .defineInRange("chance", 1.0, 0.0, 1.0);
+    /** MM-D507 Q201 C/E: relaxed site test for canal towns (perched rivers, narrower water, tolerant banks, estuaries). Bridges keep the strict test. */
+    public static final ModConfigSpec.BooleanValue RELAXED_SITES = B
+            .comment("Relaxed canal-town site test (MM-D507 Q201 C/E): rivers perched above sea level up to perchedRiverMaxY, water down to minRiverWidth wide,",
+                     "a tolerant bank test, and estuary sites (a river mouth into the ocean). false = the old test (sea-level rivers 6+ wide, at most 3 bad bank probes of 20).")
+            .define("relaxedSites", true);
+    public static final ModConfigSpec.IntValue PERCHED_RIVER_MAX_Y = B
+            .comment("With relaxedSites: highest water surface y a canal town may stand on (sea level is 63; Tectonic rivers sit perched on slopes).")
+            .defineInRange("perchedRiverMaxY", 75, 62, 200);
+    public static final ModConfigSpec.IntValue MIN_RIVER_WIDTH = B
+            .comment("With relaxedSites: narrowest water (blocks, across the probe line) that can carry a canal town. Was 6.")
+            .defineInRange("minRiverWidth", 4, 2, 16);
+    public static final ModConfigSpec.IntValue BANK_BAD_MAX = B
+            .comment("With relaxedSites: of the 20 flat-platform probes, how many may be water or outside the height window. Was 3.")
+            .defineInRange("bankBadMax", 6, 0, 20);
+    public static final ModConfigSpec.IntValue BANK_RISE_MAX = B
+            .comment("With relaxedSites: highest a platform probe may stand above the water surface (blocks). Was 10.")
+            .defineInRange("bankRiseMax", 16, 4, 40);
+    public static final ModConfigSpec.BooleanValue ESTUARY_SITES = B
+            .comment("With relaxedSites: a river mouth into the ocean (fewer river-biome samples, the sea beside it) is a site too; the town is flagged coastal (T3 harbour cap).")
+            .define("estuarySites", true);
+    public static final ModConfigSpec.BooleanValue ADOPT_PORTS = B
+            .comment("Register each town's own quays/piers with ports-mod as its port (PortsApi.adoptPort).")
+            .define("adoptPorts", true);
+    public static final ModConfigSpec.BooleanValue PLACE_BOARDS = B
+            .comment("Place civ-layer contract boards (ROAD at the market, WATER at the quay when it is a port).")
+            .define("placeBoards", true);
+    /** Ruined / burnt variants (tradewind_canal_villages:canal_town_ruined, canal_town_burnt). Share of towns: the weights in add_to_villages.json. */
+    public static final ModConfigSpec.BooleanValue RUINS = B
+            .comment("Generate razed (canal_town_razed; a few buildings get charred touches) canal/river towns in new chunks. false = never.",
+                     "How many: the entry weights in data/tradewind_canal_villages/lithostitched/worldgen_modifier/add_to_villages.json (default ~12% razed of canal towns).")
+            .define("ruins", true);
+    public static final ModConfigSpec.DoubleValue RUIN_ZOMBIES = B
+            .comment("In a ruined (not burnt) town, the chance that a villager spot holds a zombie villager (vanilla zombie-village pools). Else it is empty.")
+            .defineInRange("ruinZombieChance", 0.35, 0.0, 1.0);
+    /** Ancient bridges (BridgeStructure; Conner 2026-12-09). Both variants are OFF until verified in a generated world. */
+    public static final ModConfigSpec.BooleanValue ANCIENT_BRIDGES = B
+            .comment("Generate ancient stone bridges with a later timber retrofit (broken stone arches, a trestle where the centre fell) over sea-level rivers.",
+                     "false = never. Rarity: the structure set data/tradewind_canal_villages/worldgen/structure_set/ancient_bridges.json times the chance below.")
+            .define("ancientBridges", false);
+    public static final ModConfigSpec.DoubleValue ANCIENT_BRIDGE_CHANCE = B
+            .comment("Chance that a grid cell of the ancient-bridge set on a river becomes one (0..1).")
+            .defineInRange("ancientBridgeChance", 0.6, 0.0, 1.0);
+    public static final ModConfigSpec.BooleanValue ILLAGER_BRIDGES = B
+            .comment("Generate illager bridge outposts: the ancient bridge hastily patched by raiders, a camp (tents, towers, barricades, cage, loot cart),",
+                     "razed village remains and a few pillagers / vindicators (structure spawns like a pillager outpost). false = never.")
+            .define("illagerBridges", false);
+    public static final ModConfigSpec.DoubleValue ILLAGER_BRIDGE_CHANCE = B
+            .comment("Chance that a grid cell of the illager-bridge set on a river becomes one (0..1).")
+            .defineInRange("illagerBridgeChance", 0.5, 0.0, 1.0);
+    /** Settlement support (SettlementSupportFeature; INCIDENTS 2026-12-07 village collapse). Independent of ENABLED. */
+    public static final ModConfigSpec.BooleanValue SETTLEMENT_SUPPORT = B
+            .comment("Settlement support: in NEW chunks, fill the cavity under any sand/gravel/concrete powder inside a village or",
+                     "town's piece boxes with stone, so it cannot fall when a block next to it changes. false = off.")
+            .define("settlementSupport", true);
+    public static final ModConfigSpec.IntValue SUPPORT_MAX_DEPTH = B
+            .comment("Most blocks filled under one gravity block (a deeper cavity keeps a stone plug that holds it).")
+            .defineInRange("settlementSupportMaxDepth", 64, 1, 384);
+    static final List<String> SUPPORT_IDS_DEFAULT = List.of("^(?!.*(grave|outpost)).*(village|tradewind_canal_villages:|tradewind_cliff_villages:|tidal|seafarer)");
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SUPPORT_IDS = B
+            .comment("Structure ids (regex, any match) treated as settlements; only SURFACE_STRUCTURES structures are checked.")
+            .defineListAllowEmpty("settlementSupportIds", SUPPORT_IDS_DEFAULT, () -> "", o -> o instanceof String);
+    /** Village spikes (VillageSpikesFeature + SpikePlan; Conner 2026-12-08, redone 2026-12-09 as set dressing at military pieces and entrances). */
+    public static final ModConfigSpec.BooleanValue VILLAGE_SPIKES = B
+            .comment("Village spikes: in NEW chunks, small groups of outward-leaning Simply Traps wooden stakes where a defence makes sense:",
+                     "at the foot of military pieces (barracks, weaponsmith, guard tower...) and our wall towers, beside main entrances and",
+                     "wall gates (never on the road), now and then a cheval-de-frise. Never in fields, gardens, the centre, doorways, paths",
+                     "or water. Needs Simply Traps. false = off.")
+            .define("villageSpikes", true);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SPIKES_MILITARY = B
+            .comment("Military piece names (regex, case-insensitive, matched against the template's last path segment, e.g. 'barracks').")
+            .defineListAllowEmpty("villageSpikesMilitary", SpikePlan.MILITARY_DEFAULT, () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SPIKES_TIER_MAX = B
+            .comment("Most groups (a cluster, a cheval-de-frise or an entrance's pair of rows) per hamlet, village, town, city; the fewest is half, rounded down.")
+            .defineList("villageSpikesTierMax", List.of(1, 2, 4, 6), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 16);
+    public static final ModConfigSpec.DoubleValue SPIKES_CHEVAL_CHANCE = B
+            .comment("Chance a barracks (town or city) or a wall tower gets a cheval-de-frise (log beam with stakes both ways) instead of a cluster.")
+            .defineInRange("villageSpikesChevalChance", 0.35, 0.0, 1.0);
+    /** Ancient gorge bridge (stone arc over a dry canyon, later timber retrofit). Off by default. */
+    public static final ModConfigSpec.BooleanValue GORGE_ANCIENT_BRIDGES = B
+            .comment("Generate the ancient gorge bridge: a stone arc over a dry canyon with a timber retrofit.")
+            .define("gorgeAncientBridge", false);
+    public static final ModConfigSpec.DoubleValue GORGE_ANCIENT_CHANCE = B
+            .comment("Chance a qualifying canyon chunk builds the ancient gorge bridge (0..1).")
+            .defineInRange("gorgeAncientBridgeChance", 0.6, 0.0, 1.0);
+    /** Illager gorge bridge (blown span, haphazard repairs, camps on both rims). Off by default. */
+    public static final ModConfigSpec.BooleanValue GORGE_ILLAGER_BRIDGES = B
+            .comment("Generate the illager gorge bridge: a blown-out canyon bridge repaired in a hurry, with camps on both rims.")
+            .define("gorgeIllagerBridge", false);
+    public static final ModConfigSpec.DoubleValue GORGE_ILLAGER_CHANCE = B
+            .comment("Chance a qualifying canyon chunk builds the illager gorge bridge (0..1).")
+            .defineInRange("gorgeIllagerBridgeChance", 0.5, 0.0, 1.0);
+
+    // ---- ported Abridged bridges (MIT; see abridged/ATTRIBUTION-ABRIDGED.md) ----
+    /** Master switch for the ported Abridged bridge structure. Off while the Abridged jar is still in the pack. */
+    public static final ModConfigSpec.BooleanValue PORTED_ABRIDGED = B
+            .comment("Generate the ported Abridged bridges (data/tradewind_canal_villages/abridged_bridge_config).",
+                     "Leave false while the Abridged jar is in the pack: two generators on the same structure-set slot place two bridges.")
+            .define("portedAbridged", false);
+    /** Abridged's own per-chunk frequency roll (its config/abridged.json 'frequency', stock 0.8). */
+    public static final ModConfigSpec.DoubleValue ABRIDGED_FREQUENCY = B
+            .comment("Ported Abridged: chance a candidate chunk tries a bridge (upstream stock 0.8).")
+            .defineInRange("abridgedFrequency", 0.8, 0.0, 1.0);
+    /** Abridged's 'directly_sample_heightmap': false samples the depth noise instead of walking the heightmap. */
+    public static final ModConfigSpec.BooleanValue ABRIDGED_DIRECT_HEIGHTMAP = B
+            .comment("Ported Abridged: true reads OCEAN_FLOOR_WG directly; false (upstream stock) samples the depth noise.")
+            .define("abridgedDirectHeightmap", false);
+    // ---- structure-start veto (StructureGenerateMixin / StartVeto; Conner 2026-12-15) ----
+    public static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> OCEAN_ADJACENT = B
+            .comment("Structure ids that may only start with an ocean biome (#minecraft:is_ocean) at sea level within 16 blocks of the start.")
+            .defineListAllowEmpty("oceanAdjacentStructures", List.of("lowlands_clothing:lighthouse"), () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.BooleanValue LOST_CITY_VETO = B
+            .comment("MM-D525 (Conner 2026-12-15): cancel any structure start whose bounding box touches a Lost Cities city chunk, except structures",
+                     "in the cities' avoid list (lostcities_fixes avoidStructures / villageStructures / #minecraft:village) and underground-only ones.",
+                     "Needs lostcities_fixes 0.4.0+ (soft link); also applied to the road oracle. Log: 'start veto' with rule=lost-city.")
+            .define("lostCityVeto", true);
+    public static final ModConfigSpec.BooleanValue NO_FLOAT_ON_WATER = B
+            .comment("Reject surface_structures structures with terrain_adaptation none whose start sits over water deeper than 2 blocks",
+                     "(centre, or >= 2 of 4 corners ~16 blocks around), unless the id matches noFloatAllowRegex.")
+            .define("noFloatOnWater", true);
+    public static final ModConfigSpec.ConfigValue<String> NO_FLOAT_ALLOW = B
+            .comment("Regex (find) of structure ids exempt from noFloatOnWater: ports, pirate-ship mods, boardwalk/ocean villages, ships, wrecks, bridges, our canal towns.")
+            .define("noFloatAllowRegex", "(tradewind_canal_villages:|tradewind_cliff_villages:|bridge|port|pirate|p[n]s|ship|wreck|ocean|tidal|boardwalk|harbo|dock|pier|sunken|underwater|raft|seafarer|mermaid|water|canal|seadwellers|sea_|octopolis|kraken|reef|coral|atlantis)");
+    private static volatile java.util.regex.Pattern floatAllow;
+    private static volatile String floatAllowSrc;
+    public static java.util.regex.Pattern floatAllowPattern() {
+        String src = NO_FLOAT_ALLOW.get();
+        if (floatAllow == null || !src.equals(floatAllowSrc)) {
+            try { floatAllow = java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { floatAllow = java.util.regex.Pattern.compile("(?!)"); }
+            floatAllowSrc = src;
+        }
+        return floatAllow;
+    }
+    public static final ModConfigSpec.ConfigValue<String> SITE_CHECK_IDS = B
+            .comment("Regex (find) of structure ids whose start site is checked for terrain (siteMaxRelief, siteMaxWetShare) on a 5 x 5 grid over the footprint,",
+                     "except ids matching noFloatAllowRegex. Third-party villages are built rigid at one height, so on a mountain flank they hang off the cliff and",
+                     "over a lake they stand on water (Conner 2026-12-15: ctov large plains at 1681 -1633, Epic Villages at 283 -770). Empty = off.")
+            .define("siteCheckIds", "village");
+    public static final ModConfigSpec.IntValue SITE_MAX_RELIEF = B
+            .comment("siteCheckIds: veto when the footprint's ocean-floor heights span more than this many blocks (5 x 5 grid, +-half the footprint, at most 64).")
+            .defineInRange("siteMaxRelief", 40, 4, 400);
+    public static final ModConfigSpec.DoubleValue SITE_MAX_WET = B
+            .comment("siteCheckIds: veto when more than this share of the grid's columns holds water deeper than 2 blocks.")
+            .defineInRange("siteMaxWetShare", 0.3, 0.0, 1.0);
+    public static final ModConfigSpec.ConfigValue<String> SITE_FLAT_IDS = B
+            .comment("Regex (find) of small rigid surface structures (raider camps, labs) that must sit on near-flat ground: same test as siteCheckIds but with siteFlatMaxRelief.",
+                     "Their jigsaw pieces are rigid at the start height, so on uneven ground tents and platforms hang in the air (Conner 2026-12-15, Immersive Pillagers camps). Empty = off.")
+            .define("siteFlatIds", "^immersive_pillagers:(camp|lab|desert_lab|snow_lab)$");
+    public static final ModConfigSpec.IntValue SITE_FLAT_RELIEF = B
+            .comment("siteFlatIds: veto when the footprint's ocean-floor heights span more than this many blocks.")
+            .defineInRange("siteFlatMaxRelief", 24, 2, 100);
+    private static volatile java.util.regex.Pattern flatPat;
+    private static volatile String flatSrc;
+    public static java.util.regex.Pattern siteFlatPattern() {
+        String src = SITE_FLAT_IDS.get();
+        if (flatPat == null || !src.equals(flatSrc)) {
+            try { flatPat = src.isEmpty() ? java.util.regex.Pattern.compile("(?!)") : java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { flatPat = java.util.regex.Pattern.compile("(?!)"); }
+            flatSrc = src;
+        }
+        return flatPat;
+    }
+    private static volatile java.util.regex.Pattern siteCheck;
+    private static volatile String siteCheckSrc;
+    public static java.util.regex.Pattern siteCheckPattern() {
+        String src = SITE_CHECK_IDS.get();
+        if (siteCheck == null || !src.equals(siteCheckSrc)) {
+            try { siteCheck = src.isEmpty() ? java.util.regex.Pattern.compile("(?!)") : java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { siteCheck = java.util.regex.Pattern.compile("(?!)"); }
+            siteCheckSrc = src;
+        }
+        return siteCheck;
+    }
+    public static java.util.Set<String> oceanAdjacentIds() { return new java.util.HashSet<>(OCEAN_ADJACENT.get()); }
+    // ---- razed ordinary villages (MM-D507 Q198 = B) ----
+    public static final ModConfigSpec.DoubleValue RAZED_SHARE = B
+            .comment("Share of ordinary villages (any village-tagged structure that is not ours) that generate razed, in their own style:",
+                     "charred / collapsed buildings, no villagers or iron golems, looted chests. Chosen per village start (world seed + start chunk). 0 = off.")
+            .defineInRange("razedVillageShare", 0.25, 0.0, 1.0);
+    public static final ModConfigSpec.ConfigValue<String> RAZED_IDS = B
+            .comment("Regex (find) of village structure ids eligible for razedVillageShare. tradewind_canal_villages:, tradewind_cliff_villages: and tradewind_harbor_villages: ids, and ids containing razed/ruin/abandon/burnt are never touched.")
+            .define("razedVillageIds", "^(?!tradewind_harbor_villages:|tradewind_cliff_villages:).*");
+    public static final ModConfigSpec.DoubleValue RAZED_CAMP = B
+            .comment("Chance that a razed village also gets a small raider camp (vanilla pillager-outpost tents) beside it.")
+            .defineInRange("razedVillageCampChance", 0.4, 0.0, 1.0);
+    private static volatile java.util.regex.Pattern razedIds;
+    private static volatile String razedIdsSrc;
+    public static java.util.regex.Pattern razedIdsPattern() {
+        String src = RAZED_IDS.get();
+        if (razedIds == null || !src.equals(razedIdsSrc)) {
+            try { razedIds = java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { razedIds = java.util.regex.Pattern.compile(".*"); }
+            razedIdsSrc = src;
+        }
+        return razedIds;
+    }
+    public static final ModConfigSpec.BooleanValue MAJOR_ON = B
+            .comment("Major-structure spacing: two major structures (majorStructureSpacing) whose placements land closer than the minimum distance never both generate;",
+                     "the higher priority (earlier in the list, then lower placement salt) is kept. Predicted from placements, so independent of generation order.")
+            .define("majorStructureSpacingEnabled", true);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> MAJOR_LIST = B
+            .comment("Major structure id regexes (find), in priority order (first = wins).")
+            .defineListAllowEmpty("majorStructureSpacing", List.of(
+                    "village|^tradewind_(canal_villages|cliff_villages):|tidal_towns", "^minecraft:ancient_city", "^minecraft:trial_chambers", "^minecraft:mansion", "^minecraft:monument",
+                    "^minecraft:stronghold", "^mowziesmobs:monastery", "^legendary_monsters:", "^betterdungeons:(zombie|skeleton|spider)_dungeon", "^underground_bunkers:",
+                    "^block_factorys_bosses:", "^kingsandmonsters:", "^netherman:(mansion_nether|maze)", "^lowlands_clothing:pillager_war_forge"),
+                    () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.IntValue MAJOR_SURFACE_CHUNKS = B
+            .comment("Minimum distance in chunks between two surface major structures.")
+            .defineInRange("majorSpacingChunks", 12, 0, 64);
+    public static final ModConfigSpec.IntValue MAJOR_UNDERGROUND_CHUNKS = B
+            .comment("Minimum distance in chunks when either structure is underground-only.")
+            .defineInRange("majorSpacingUndergroundChunks", 6, 0, 64);
+    // ---- keep-area buffer (MM-D507) ----
+    public static final ModConfigSpec.IntValue KEEP_AREA_BUFFER = B
+            .comment("Chunks of clearance around the kept (converted from the older world) chunks listed in <world>/data/keepmask_ground.bin:",
+                     "a structure start whose bounding box, widened by this many chunks, touches a kept chunk is vetoed. -1 = off, 0 = only direct overlap.")
+            .defineInRange("keepAreaBuffer", 4, -1, 64);
+    public static final ModConfigSpec.ConfigValue<String> KEEP_AREA_EXCEPT = B
+            .comment("Regex (find) of structure ids exempt from keepAreaBuffer. Empty = none.")
+            .define("keepAreaExceptRegex", "");
+    private static volatile java.util.regex.Pattern keepExcept;
+    private static volatile String keepExceptSrc;
+    public static java.util.regex.Pattern keepExceptPattern() {
+        String src = KEEP_AREA_EXCEPT.get();
+        if (src.isEmpty()) return null;
+        if (keepExcept == null || !src.equals(keepExceptSrc)) {
+            try { keepExcept = java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { keepExcept = null; }
+            keepExceptSrc = src;
+        }
+        return keepExcept;
+    }
+    static final ModConfigSpec SPEC = B.build();
+
+    public CanalTowns(IEventBus modBus, ModContainer container) {
+        TYPES.register(modBus);
+        PIECES.register(modBus);
+        PROCESSORS.register(modBus);
+        FEATURES.register(modBus);
+        io.github.connerkward.canaltowns.abridged.AbridgedBridges.register(modBus);
+        container.registerConfig(ModConfig.Type.COMMON, SPEC);
+        NeoForge.EVENT_BUS.register(Integration.class);
+        NeoForge.EVENT_BUS.register(SitesCommand.class);
+        io.github.connerkward.tradewindlib.Site.KNOBS = CanalTowns::siteKnobs;
+        io.github.connerkward.tradewindlib.KitBridgePiece.KIT_BRIDGE = KIT_BRIDGE::get;
+        io.github.connerkward.tradewindlib.BridgePiece.BRIDGE_PART = BRIDGE_PART::get;
+        io.github.connerkward.tradewindlib.SettlementSupportFeature.IDS = SUPPORT_IDS::get;
+        io.github.connerkward.tradewindlib.SettlementSupportFeature.ENABLED = SETTLEMENT_SUPPORT::get;
+        io.github.connerkward.tradewindlib.SettlementSupportFeature.MAX_DEPTH = SUPPORT_MAX_DEPTH::get;
+        io.github.connerkward.tradewindlib.TradewindLib.setSettings(new CanalVetoSettings());   // the start veto, keep-area table and major spacing live in Tradewind Lib
+    }
+
+    public static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(MODID, path); }
+    /** Id in the highland namespace (rugged/cliff/gorge structures). */
+    public static ResourceLocation hid(String path) { return ResourceLocation.fromNamespaceAndPath(HIGHLAND, path); }
+
+    /** Saved data under its new name; if only the pre-MM-D512 file (old name) exists, it is adopted under the new name. */
+    public static <T extends net.minecraft.world.level.saveddata.SavedData> T savedData(net.minecraft.server.level.ServerLevel level,
+            net.minecraft.world.level.saveddata.SavedData.Factory<T> f, String name, String legacyName) {
+        var st = level.getDataStorage();
+        T d = st.get(f, name);
+        if (d == null) {
+            T o = st.get(f, legacyName);
+            if (o != null) { st.set(name, o); o.setDirty(); return o; }
+        }
+        return d != null ? d : st.computeIfAbsent(f, name);
+    }
+
+    /** Set on the thread running /canaltowns sites|hills|place: hand placement ignores the worldgen flags and chances. */
+    /** Hand-placement hints for the Create: Windmill Villages add-on (/canaltowns mills): the existing village's piece boxes and its structure id. */
+    public static final ThreadLocal<List<net.minecraft.world.level.levelgen.structure.BoundingBox>> MILLS_BESIDE = new ThreadLocal<>();
+    public static final ThreadLocal<String> MILLS_BESIDE_ID = new ThreadLocal<>();
+    public static final ThreadLocal<Boolean> FORCE = ThreadLocal.withInitial(() -> false);
+
+    /** Ported Abridged bridge generation on/off (default off; the release script flips it when the jar is removed). */
+    public static boolean portedAbridged() {
+        if (FORCE.get()) return true;
+        try { return PORTED_ABRIDGED.get(); } catch (IllegalStateException e) { return false; }
+    }
+
+    /** Ported Abridged per-chunk frequency roll. */
+    public static double abridgedFrequency() {
+        try { return ABRIDGED_FREQUENCY.get(); } catch (IllegalStateException e) { return 0.8; }
+    }
+
+    /** Ported Abridged heightmap mode: true = OCEAN_FLOOR_WG, false = the depth noise (upstream stock). */
+    public static boolean abridgedDirectHeightmap() {
+        try { return ABRIDGED_DIRECT_HEIGHTMAP.get(); } catch (IllegalStateException e) { return false; }
+    }
+
+    /** The site-test knobs, read with fallbacks (the spec is not loaded in unit tests and before the config loads). */
+    static SiteRules.Knobs siteKnobs() {
+        try {
+            return new SiteRules.Knobs(RELAXED_SITES.get(), PERCHED_RIVER_MAX_Y.get(), MIN_RIVER_WIDTH.get(), BANK_BAD_MAX.get(), BANK_RISE_MAX.get(), ESTUARY_SITES.get());
+        } catch (IllegalStateException e) {
+            return SiteRules.Knobs.RELAXED;
+        }
+    }
+
+    static boolean ruinsEnabled() {
+        if (FORCE.get()) return true;
+        try { return RUINS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    static double zombieChance() {
+        try { return RUIN_ZOMBIES.get(); } catch (IllegalStateException e) { return 0.35; }
+    }
+
+    static boolean spikesEnabled() {
+        try { return VILLAGE_SPIKES.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    private static SpikePlan.Cfg spikeCfg;
+    private static List<?> spikeCfgKey;
+
+    static SpikePlan.Cfg spikeCfg() {
+        try {
+            List<?> key = List.of(SPIKES_MILITARY.get(), SPIKES_TIER_MAX.get(), SPIKES_CHEVAL_CHANCE.get());
+            if (!key.equals(spikeCfgKey)) { spikeCfg = SpikePlan.cfgOf(SPIKES_MILITARY.get(), SPIKES_TIER_MAX.get(), SPIKES_CHEVAL_CHANCE.get()); spikeCfgKey = key; }
+            return spikeCfg;
+        } catch (IllegalStateException e) { return SpikePlan.cfgOf(SpikePlan.MILITARY_DEFAULT, List.of(1, 2, 4, 6), 0.35); }
+    }
+
+    /** Roll chance for a gorge bridge variant: 1 when hand-placed, 0 while its flag is off. */
+    static double gorgeChance(boolean illager) {
+        if (FORCE.get()) return 1.0;
+        try { return (illager ? GORGE_ILLAGER_BRIDGES : GORGE_ANCIENT_BRIDGES).get() ? (illager ? GORGE_ILLAGER_CHANCE : GORGE_ANCIENT_CHANCE).get() : 0.0; }
+        catch (IllegalStateException e) { return 0.0; }
+    }
+
+    /** Roll chance for a bridge structure variant: 1 when hand-placed, 0 while its flag is off. */
+    static double bridgeChance(boolean illager) {
+        if (FORCE.get()) return 1.0;
+        try { return (illager ? ILLAGER_BRIDGES : ANCIENT_BRIDGES).get() ? (illager ? ILLAGER_BRIDGE_CHANCE : ANCIENT_BRIDGE_CHANCE).get() : 0.0; }
+        catch (IllegalStateException e) { return 0.0; }
+    }
+
+    static double chance() {
+        if (FORCE.get()) return 1.0;
+        try { return ENABLED.get() ? CHANCE.get() : 0.0; } catch (IllegalStateException e) { return 1.0; }
+    }
+}
