@@ -62,7 +62,7 @@ public final class CanalTowns {
     public static final DeferredHolder<StructurePieceType, StructurePieceType> OLD_CITY =
             PIECES.register("old_city", () -> (StructurePieceType) OldCityPiece::new);
     public static final DeferredHolder<StructurePieceType, StructurePieceType> RUIN_PIECE =
-            PIECES.register("ruin", () -> (StructurePieceType) RuinPiece::new);
+            PIECES.register("ruin", () -> (StructurePieceType) (ctx, t) -> new io.github.connerkward.tradewindlib.RuinPiece(CanalTowns.RUIN_PIECE.get(), t));
     public static final DeferredHolder<StructurePieceType, StructurePieceType> KIT_BRIDGE =
             PIECES.register("kit_bridge", () -> (StructurePieceType) KitBridgePiece::new);
     public static final DeferredHolder<StructurePieceType, StructurePieceType> DRAWBRIDGE =
@@ -255,12 +255,12 @@ public final class CanalTowns {
     public static java.util.Set<String> oceanAdjacentIds() { return new java.util.HashSet<>(OCEAN_ADJACENT.get()); }
     // ---- razed ordinary villages (MM-D507 Q198 = B) ----
     public static final ModConfigSpec.DoubleValue RAZED_SHARE = B
-            .comment("Share of ordinary villages (any village-tagged structure that is not ours) that generate razed, in their own style:",
+            .comment("Share of villages (any village-tagged structure) that generate razed, in their own style (the razed-village overlay lives in Tradewind Lib; while this mod is installed these keys, not Lib's, set the share, ids and camp chance):",
                      "charred / collapsed buildings, no villagers or iron golems, looted chests. Chosen per village start (world seed + start chunk). 0 = off.")
             .defineInRange("razedVillageShare", 0.25, 0.0, 1.0);
     public static final ModConfigSpec.ConfigValue<String> RAZED_IDS = B
-            .comment("Regex (find) of village structure ids eligible for razedVillageShare. tradewind_canal_villages:, tradewind_cliff_villages: and tradewind_harbor_villages: ids, and ids containing razed/ruin/abandon/burnt are never touched.")
-            .define("razedVillageIds", "^(?!tradewind_harbor_villages:|tradewind_cliff_villages:).*");
+            .comment("Regex (find) of village structure ids eligible for razedVillageShare. tradewind_canal_villages: ids and ids containing razed/ruin/abandon/burnt are never touched.")
+            .define("razedVillageIds", ".*");
     public static final ModConfigSpec.DoubleValue RAZED_CAMP = B
             .comment("Chance that a razed village also gets a small raider camp (vanilla pillager-outpost tents) beside it.")
             .defineInRange("razedVillageCampChance", 0.4, 0.0, 1.0);
@@ -319,6 +319,12 @@ public final class CanalTowns {
         FEATURES.register(modBus);
         io.github.connerkward.canaltowns.abridged.AbridgedBridges.register(modBus);
         container.registerConfig(ModConfig.Type.COMMON, SPEC);
+        io.github.connerkward.tradewindlib.RazedTowns.overrideSettings(new io.github.connerkward.tradewindlib.RazedTowns.Settings() {
+            public boolean master() { return io.github.connerkward.tradewindlib.RazedConfig.MASTER.get(); }
+            public double share() { return RAZED_SHARE.get(); }
+            public java.util.regex.Pattern ids() { return razedIdsPattern(); }
+            public double camp() { return RAZED_CAMP.get(); }
+        });
         NeoForge.EVENT_BUS.register(Integration.class);
         NeoForge.EVENT_BUS.register(SitesCommand.class);
         io.github.connerkward.tradewindlib.Site.KNOBS = CanalTowns::siteKnobs;

@@ -41,7 +41,28 @@
     "icon": "publish/icon.png",
     "banner": "publish/banner.png"
   },
-  "gallery": [],
+  "gallery": [
+    {
+      "file": "canal-towns-01-canal-town-from-above.png",
+      "title": "A canal town from above",
+      "description": "Stone quays, a fountain square and canals threaded between the houses, with a timber bridge over the river."
+    },
+    {
+      "file": "canal-towns-02-bridges-over-the-canals.png",
+      "title": "Bridges over the canals",
+      "description": "Stepped stone footbridges cross each cut; the river bridge lands at the town edge."
+    },
+    {
+      "file": "canal-towns-03-fountain-square-and-quay.png",
+      "title": "Fountain square and quay",
+      "description": "The town grid seen from the river: quay walls, a fountain at the centre and the hill behind."
+    },
+    {
+      "file": "canal-towns-04-footbridge-and-river-front.png",
+      "title": "River front",
+      "description": "A timber footbridge and the town wall along the water, from the far bank."
+    }
+  ],
   "export": {
     "exclude": [
       "build/**",
@@ -50,5 +71,9 @@
       "libs/**"
     ],
     "jar_exclude": []
+  },
+  "curseforge": {
+    "project_id": 1878897,
+    "url": "https://www.curseforge.com/minecraft/mc-mods/tradewind-river-and-canal-villages"
   }
 }

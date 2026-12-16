@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Jar name: `canal-towns-neoforge-1.21.1-<version>.jar`.
 
+## [0.7.2]
+
+### Changed
+- The razed-village overlay (ordinary villages razed, `RazedGen`, `RazeMixin`, `RuinPiece`) moved to Tradewind Lib 0.5.0. The piece type `tradewind_canal_villages:ruin` stays registered (it loads as Lib's ruin piece), so razed towns in saved worlds stay razed. The config keys `ruins`, `razedVillageShare`, `razedVillageIds` and `razedVillageCampChance` keep working; while this mod is installed they, not Lib's, set the share, ids and camp chance. `razedVillageIds` now defaults to every village (cliff and harbor villages have their own flags).
+- In a razed river town the Create water wheel add-on builds its mill as a ruin; with the add-on's own flag off the mill (and a working drawbridge) stay intact. A razed town's drawbridge is built as a ruin of itself (charred, collapsed, no leaf, no working parts) when the drawbridge add-on's flag is on.
+
 ## [0.7.1]
 
 ### Changed

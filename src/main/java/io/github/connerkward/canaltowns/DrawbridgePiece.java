@@ -58,7 +58,7 @@ import java.util.List;
  * hinge, a gearbox and a riser to the buried shaft trunk at y = water - 9 to the watermill. Only blocks are placed here; the
  * program, the glue and the assembly are done at run time by {@link DrawbridgeLink}.</p>
  */
-public final class DrawbridgePiece extends StructurePiece {
+public final class DrawbridgePiece extends StructurePiece implements io.github.connerkward.tradewindlib.AddonPiece {
     public static final String DRAW = "draw", FORT = "fort", ARCH = "arch", CHINESE = "chinese", PONTE = "ponte", TIMBER = "timber";
     public static final List<String> KINDS = List.of(DRAW, FORT, ARCH, CHINESE, PONTE, TIMBER);
     public static final int LIMIT_BAY = 12;         // docs/research/2026-12-09-realistic-spans.md: the widest clear opening under timber beams
@@ -103,12 +103,18 @@ public final class DrawbridgePiece extends StructurePiece {
     public final Geo g;
     public final List<Seg> segs;
     private final Seg[] segAt;
+    /** Razed town (MM-D538): the bridge stands as a ruin of itself, built through Tradewind Lib's ruin processor: charred, collapsed to stubs, no leaf, no Create machinery. */
+    public final boolean ruined;
 
     DrawbridgePiece(Site site, int q, int vfm, int side, int mu, int mv, int[] ground, String palette, String kind, boolean dbl, Geo g) {
+        this(site, q, vfm, side, mu, mv, ground, palette, kind, dbl, g, false);
+    }
+
+    DrawbridgePiece(Site site, int q, int vfm, int side, int mu, int mv, int[] ground, String palette, String kind, boolean dbl, Geo g, boolean ruined) {
         super(CanalTowns.DRAWBRIDGE.get(), 0, box(site, q, vfm, mu, mv, ground.length, leafy(kind)));
         this.site = site; this.q = q; this.vfm = vfm; this.side = side; this.mu = mu; this.mv = mv;
         this.ground = ground; this.palette = palette; this.kind = kind;
-        this.dbl = dbl && leafy(kind); this.chan = CHAN; this.g = g;
+        this.dbl = dbl && leafy(kind); this.chan = CHAN; this.g = g; this.ruined = ruined;
         this.segs = layout(rows(), kind, this.dbl, chan, g); this.segAt = index(segs, rows());
     }
 
@@ -125,6 +131,7 @@ public final class DrawbridgePiece extends StructurePiece {
         this.dbl = t.getBoolean("double") && leafy(kind);
         this.chan = t.contains("chan") ? t.getInt("chan") : CHAN_OLD;
         this.g = t.contains("look") ? readGeo(t.getCompound("look")) : LEGACY;
+        this.ruined = t.getBoolean("Ruined");
         this.segs = layout(rows(), kind, dbl, chan, g); this.segAt = index(segs, rows());
     }
 
@@ -142,6 +149,7 @@ public final class DrawbridgePiece extends StructurePiece {
         t.putString("palette", palette);
         t.putString("kind", kind);
         t.putBoolean("double", dbl); t.putInt("chan", chan);
+        if (ruined) t.putBoolean("Ruined", true);
         if (!g.legacy()) {
             CompoundTag l = new CompoundTag();
             l.putInt("deckH", g.deckH()); l.putInt("pierRows", g.pierRows()); l.putInt("cutwater", g.cutwater()); l.putInt("towerH", g.towerH());
@@ -238,7 +246,7 @@ public final class DrawbridgePiece extends StructurePiece {
     /** Deck block y. Walking surface is deckY + 1. */
     public int deckY() { return w() + g.deckH(); }
     public int rows() { return q - vfm + 1; }
-    public int leaves() { return leafy(kind) && hingeS(0) >= 0 ? (dbl ? 2 : 1) : 0; }
+    public int leaves() { return !ruined && leafy(kind) && hingeS(0) >= 0 ? (dbl ? 2 : 1) : 0; }
     private int hingeS(int i) { int n = 0; for (Seg g : segs) if (g.type() == HINGE && n++ == i) return g.s0(); return -1; }
     /** The hinge row (v) of leaf i: 0 on the tower pier (the leaf runs toward the far bank), 1 (double) on the rest pier (toward the near bank). */
     public int hinge(int i) { return q - hingeS(i); }
@@ -264,7 +272,42 @@ public final class DrawbridgePiece extends StructurePiece {
     public synchronized void postProcess(WorldGenLevel level, StructureManager sm, ChunkGenerator gen, RandomSource random,
                                          BoundingBox chunkBox, ChunkPos chunkPos, BlockPos pivot) {
         lv = level; cb = chunkBox;
-        try { build(); } finally { lv = null; cb = null; }
+        try {
+            if (ruined) written = new java.util.LinkedHashMap<>();
+            build();
+            if (ruined) ruinPass();
+        } finally { lv = null; cb = null; written = null; }
+    }
+
+    /** Ruined form: the blocks this piece placed in this chunk and what stood there before. */
+    private java.util.Map<Long, BlockState> written;
+
+    private void place(BlockPos p, BlockState st) {
+        if (written != null) written.putIfAbsent(p.asLong(), lv.getBlockState(p));
+        lv.setBlock(p, st, Block.UPDATE_CLIENTS);
+    }
+
+    /**
+     * Razes what {@link #build} placed through Tradewind Lib's ruin processor (the same rules as a ruined windmill): masonry stands to a stub above
+     * the water, timber and the leaf are gone (the leaf is never built), loose spans collapse, growth and char on what is left. Cells it removes get
+     * back what stood there before the bridge (water, the bed, air). Deterministic per block, so every chunk of the bridge agrees.
+     */
+    private void ruinPass() {
+        java.util.List<net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo> list = new java.util.ArrayList<>();
+        for (long k : written.keySet()) {
+            BlockPos p = BlockPos.of(k);
+            BlockState st = lv.getBlockState(p);
+            if (!st.isAir()) list.add(new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(p, st, null));
+        }
+        long salt = site.ox * 73856093L ^ site.oz * 19349663L;
+        var out = io.github.connerkward.tradewindlib.RuinProcessor.raze(lv, list, true, salt, w(), cb::isInside);
+        java.util.Set<Long> kept = new java.util.HashSet<>();
+        for (var i : out) {
+            kept.add(i.pos().asLong());
+            if (!cb.isInside(i.pos())) continue;
+            if (!lv.getBlockState(i.pos()).equals(i.state()) && (written.containsKey(i.pos().asLong()) || lv.getBlockState(i.pos()).isAir())) lv.setBlock(i.pos(), i.state(), Block.UPDATE_CLIENTS);
+        }
+        for (var e : written.entrySet()) if (!kept.contains(e.getKey())) lv.setBlock(BlockPos.of(e.getKey()), e.getValue(), Block.UPDATE_CLIENTS);
     }
 
     private void build() {
@@ -535,7 +578,7 @@ public final class DrawbridgePiece extends StructurePiece {
         }
     }
 
-    private void leafRow(int s) { for (int u = -HALF; u <= HALF; u++) leafCell(u, s); }
+    private void leafRow(int s) { if (ruined) return; for (int u = -HALF; u <= HALF; u++) leafCell(u, s); }
 
     private void leafCell(int u, int s) { put(u, s, deckY(), Math.abs(u) == HALF ? log(site.dirV().getAxis()) : planks()); }
 
@@ -795,11 +838,11 @@ public final class DrawbridgePiece extends StructurePiece {
     // ---- block helpers ----
     private void put(int u, int s, int y, BlockState st) { put(site.pos(u, y, q - s), st); }
     /** A walking surface: placed without weathering (decks, ramp treads stay clean). */
-    private void putClean(int u, int s, int y, BlockState st) { BlockPos p = site.pos(u, y, q - s); if (cb.isInside(p)) lv.setBlock(p, st, Block.UPDATE_CLIENTS); }
+    private void putClean(int u, int s, int y, BlockState st) { BlockPos p = site.pos(u, y, q - s); if (cb.isInside(p)) place(p, st); }
     private void put(BlockPos p, BlockState st) {
         if (!cb.isInside(p)) return;
         if (!g.legacy()) st = mas().weather(st, p.getX(), p.getY(), p.getZ(), w(), deckY());
-        lv.setBlock(p, st, Block.UPDATE_CLIENTS);
+        place(p, st);
     }
     private Masonry ringMas;
     private Masonry ring() {
@@ -809,7 +852,7 @@ public final class DrawbridgePiece extends StructurePiece {
     private void putRing(int u, int s, int y, BlockState st) {
         BlockPos p = site.pos(u, y, q - s);
         if (!cb.isInside(p)) return;
-        lv.setBlock(p, ring().weather(st, p.getX(), p.getY(), p.getZ(), w(), deckY()), Block.UPDATE_CLIENTS);
+        place(p, ring().weather(st, p.getX(), p.getY(), p.getZ(), w(), deckY()));
     }
     private static BlockState top(BlockState s) { return s.hasProperty(SlabBlock.TYPE) ? s.setValue(SlabBlock.TYPE, SlabType.TOP) : s; }
     private Masonry mas;
@@ -833,7 +876,7 @@ public final class DrawbridgePiece extends StructurePiece {
             BlockState b = lv.getBlockState(m);
             if (y < top && !b.isAir() && b.getFluidState().isEmpty() && !b.canBeReplaced() && !b.is(net.minecraft.tags.BlockTags.LEAVES)) return;
             BlockState st = masonry(u, s, y);
-            lv.setBlock(m, g.legacy() ? st : mas().weather(st, x, y, z, w(), deckY()), Block.UPDATE_CLIENTS);
+            place(m.immutable(), g.legacy() ? st : mas().weather(st, x, y, z, w(), deckY()));
         }
     }
 

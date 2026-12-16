@@ -33,9 +33,6 @@ description='''Canal and river towns as a real village structure: a level stone 
 [[dependencies.${mod_id}]]
     modId="tradewind_lib"
     type="required"
-    versionRange="[0.4.0,)"
+    versionRange="[0.5.0,)"
     ordering="AFTER"
     side="BOTH"
-
-[[mixins]]
-    config="tradewind_watersidetowns.mixins.json"

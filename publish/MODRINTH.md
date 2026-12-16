@@ -14,6 +14,7 @@ A village with a river through the middle of it, and boats that can pass under t
 - **Old bridges and illager camps.** Broken stone bridges mended with timber over rivers and canyons, and illager-held versions with a camp on each bank. These are off by default, so you can turn them on in the config.
 - **Spiked defences.** With Simply Traps, barracks and wall towers get outward-leaning stakes.
 - **Towns that fit the land.** No towns floating on water or hanging off cliffs, and big structures are kept apart.
+- **Razed towns are shared.** The razed-village feature now lives in Tradewind Lib, so every Tradewind village mod uses it; the water wheel add-on's mill stands as a ruin in a razed river town.
 
 ## Getting started
 It just happens as you explore. Follow a river through flat country and look for a town built on it. Everything here is adjustable in the config.

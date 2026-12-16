@@ -211,7 +211,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
             List<BoundingBox> houseBoxes = new ArrayList<>();
             for (PoolElementStructurePiece p : h.pieces) houseBoxes.add(p.getBoundingBox());
             BoundingBox all = city.getBoundingBox();
-            out.addPiece(new RuinPiece(variant, ruinSeed, w, houseBoxes, bridgeBoxes, all));
+            out.addPiece(new io.github.connerkward.tradewindlib.RuinPiece(CanalTowns.RUIN_PIECE.get(), variant, ruinSeed, w, houseBoxes, bridgeBoxes, all));
         }
         CanalTowns.LOG.debug("[canaltowns] layout {} at {} ({} houses, {} pieces) in {} ms", style.village(),
                 site.pos(0, w, plan.q), h.houseCount, h.pieces.size(), (System.nanoTime() - t0) / 1_000_000);
