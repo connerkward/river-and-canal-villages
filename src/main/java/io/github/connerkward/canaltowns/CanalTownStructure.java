@@ -140,6 +140,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
         }
         int before = Site.probes();
         Site site = Site.townSite(ctx, coarse);
+        if (site == null) { CanalTowns.LOG.debug("[canaltowns] cell {}: terrain refuses the site (platform would cover the river): no town", ctx.chunkPos()); return Optional.empty(); }
         BlockPos stub = site.pos(0, site.waterY + 2, 12);   // market centre (u 0, v ~ q + 10); q is only known after the lazy layout, the bank at the probe line is close
         CanalTowns.LOG.debug("[canaltowns] cell {}: town stub at {} ({}), {} height samples", ctx.chunkPos(), stub.toShortString(), style.village(), Site.probes() - before);
         return Optional.of(new GenerationStub(stub, b -> build(ctx, site, style, b, variant > 0 ? RuinRules.RUINED : 0)));
@@ -148,6 +149,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
     // ---------------------------------------------------------------------------------------------------------------
 
     private static void build(GenerationContext ctx, Site site, Style style, StructurePiecesBuilder out, int variant) {
+        if (site == null) return;   // the terrain refused the site (Site.townSite): no town, empty start
         long t0 = System.nanoTime();
         int w = site.waterY;
         // bank per 16-block segment along u: first land row, scanning from the water side, every 2 blocks

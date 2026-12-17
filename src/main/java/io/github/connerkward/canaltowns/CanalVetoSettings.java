@@ -21,5 +21,8 @@ final class CanalVetoSettings implements VetoSettings {
     public int siteMaxRelief() { return CanalTowns.SITE_MAX_RELIEF.get(); }
     public int siteFlatMaxRelief() { return CanalTowns.SITE_FLAT_RELIEF.get(); }
     public double siteMaxWetShare() { return CanalTowns.SITE_MAX_WET.get(); }
+    public int keepWaterBuffer() { return CanalTowns.KEEP_WATER_BUFFER.get(); }
     public boolean lostCityVeto() { return CanalTowns.LOST_CITY_VETO.get(); }
+    public Pattern surfaceWaterPattern() { return CanalTowns.surfaceWaterPattern(); }
+    public double surfaceWaterMaxShare() { return CanalTowns.SURFACE_WATER_MAX.get(); }
 }

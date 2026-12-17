@@ -202,12 +202,12 @@ public final class CanalTowns {
                      "(centre, or >= 2 of 4 corners ~16 blocks around), unless the id matches noFloatAllowRegex.")
             .define("noFloatOnWater", true);
     public static final ModConfigSpec.ConfigValue<String> NO_FLOAT_ALLOW = B
-            .comment("Regex (find) of structure ids exempt from noFloatOnWater: ports, pirate-ship mods, boardwalk/ocean villages, ships, wrecks, bridges, our canal towns.")
-            .define("noFloatAllowRegex", "(tradewind_canal_villages:|tradewind_cliff_villages:|bridge|port|pirate|p[n]s|ship|wreck|ocean|tidal|boardwalk|harbo|dock|pier|sunken|underwater|raft|seafarer|mermaid|water|canal|seadwellers|sea_|octopolis|kraken|reef|coral|atlantis)");
+            .comment("Regex (find) of structure ids exempt from noFloatOnWater: ports, pirate-ship mods, boardwalk/ocean villages, ships, wrecks, bridges, our canal towns. MM-D533: no longer exempts any id containing the bare word 'water' (it matched rugged_waterfall). Cliff villages stay exempt (a wet gorge legitimately has a river under its centre) but have their own sea gate in RuggedStructure.")
+            .define("noFloatAllowRegex", "(tradewind_canal_villages:|tradewind_cliff_villages:|bridge|port|pirate|p[n]s|ship|wreck|ocean|tidal|boardwalk|harbo|dock|pier|sunken|underwater|(?<![a-z])raft|seafarer|mermaid|waterside|watertown|canal|seadwellers|sea_|octopolis|kraken|reef|coral|atlantis)");
     private static volatile java.util.regex.Pattern floatAllow;
     private static volatile String floatAllowSrc;
     public static java.util.regex.Pattern floatAllowPattern() {
-        String src = NO_FLOAT_ALLOW.get();
+        String src = FloatAllowRegex.fixRaft(NO_FLOAT_ALLOW.get());
         if (floatAllow == null || !src.equals(floatAllowSrc)) {
             try { floatAllow = java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { floatAllow = java.util.regex.Pattern.compile("(?!)"); }
             floatAllowSrc = src;
@@ -241,6 +241,24 @@ public final class CanalTowns {
             flatSrc = src;
         }
         return flatPat;
+    }
+    public static final ModConfigSpec.ConfigValue<String> SURFACE_WATER_IDS = B
+            .comment("Rule W1 (Tradewind Lib 0.7.14): regex (find) of third-party surface structures whose surface pieces must not stand over planned water: water in the",
+                     "generator's heights, low ground within 8 blocks of a river biome (Navigable Rivers widens the river there after the start is placed), or a Streams channel.",
+                     "Ids matching noFloatAllowRegex, siteCheckIds or siteFlatIds are not tested. Empty = off. (2026-12-17: illagerinvasion:labyrinth stood as a tower on a sand pad in mid-river.)")
+            .define("surfaceWaterIds", io.github.connerkward.tradewindlib.VetoSettings.SURFACE_WATER_IDS);
+    public static final ModConfigSpec.DoubleValue SURFACE_WATER_MAX = B
+            .comment("surfaceWaterIds: veto when more than this share of the sampled columns under the surface pieces (+4 blocks) is planned water.")
+            .defineInRange("surfaceWaterMaxShare", 0.10, 0.0, 1.0);
+    private static volatile java.util.regex.Pattern surfaceWater;
+    private static volatile String surfaceWaterSrc;
+    public static java.util.regex.Pattern surfaceWaterPattern() {
+        String src = SURFACE_WATER_IDS.get();
+        if (surfaceWater == null || !src.equals(surfaceWaterSrc)) {
+            try { surfaceWater = src.isEmpty() ? null : java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { surfaceWater = null; }
+            surfaceWaterSrc = src;
+        }
+        return surfaceWater;
     }
     private static volatile java.util.regex.Pattern siteCheck;
     private static volatile String siteCheckSrc;
@@ -280,10 +298,7 @@ public final class CanalTowns {
             .define("majorStructureSpacingEnabled", true);
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MAJOR_LIST = B
             .comment("Major structure id regexes (find), in priority order (first = wins).")
-            .defineListAllowEmpty("majorStructureSpacing", List.of(
-                    "village|^tradewind_(canal_villages|cliff_villages):|tidal_towns", "^minecraft:ancient_city", "^minecraft:trial_chambers", "^minecraft:mansion", "^minecraft:monument",
-                    "^minecraft:stronghold", "^mowziesmobs:monastery", "^legendary_monsters:", "^betterdungeons:(zombie|skeleton|spider)_dungeon", "^underground_bunkers:",
-                    "^block_factorys_bosses:", "^kingsandmonsters:", "^netherman:(mansion_nether|maze)", "^lowlands_clothing:pillager_war_forge"),
+            .defineListAllowEmpty("majorStructureSpacing", MajorDefaults.LIST,
                     () -> "", o -> o instanceof String);
     public static final ModConfigSpec.IntValue MAJOR_SURFACE_CHUNKS = B
             .comment("Minimum distance in chunks between two surface major structures.")
@@ -296,6 +311,11 @@ public final class CanalTowns {
             .comment("Chunks of clearance around the kept (converted from the older world) chunks listed in <world>/data/keepmask_ground.bin:",
                      "a structure start whose bounding box, widened by this many chunks, touches a kept chunk is vetoed. -1 = off, 0 = only direct overlap.")
             .defineInRange("keepAreaBuffer", 4, -1, 64);
+    public static final ModConfigSpec.IntValue KEEP_WATER_BUFFER = B
+            .comment("MM-D533: chunks around kept chunks that hold water (ocean, sea, lake) inside which a surface structure that is float-checked (noFloatOnWater / siteCheckIds)",
+                     "is vetoed. New chunks next to kept ocean are blended down toward its floor, and the veto's height sampling cannot see that blend, so it would call a flooded footprint dry.",
+                     "0 = off. Needs keepAreaBuffer >= 0.")
+            .defineInRange("keepWaterBuffer", 8, 0, 64);
     public static final ModConfigSpec.ConfigValue<String> KEEP_AREA_EXCEPT = B
             .comment("Regex (find) of structure ids exempt from keepAreaBuffer. Empty = none.")
             .define("keepAreaExceptRegex", "");
@@ -328,6 +348,7 @@ public final class CanalTowns {
         NeoForge.EVENT_BUS.register(Integration.class);
         NeoForge.EVENT_BUS.register(SitesCommand.class);
         io.github.connerkward.tradewindlib.Site.KNOBS = CanalTowns::siteKnobs;
+        io.github.connerkward.tradewindlib.Site.REJECTS = m -> LOG.info("[canaltowns] {}", m);
         io.github.connerkward.tradewindlib.KitBridgePiece.KIT_BRIDGE = KIT_BRIDGE::get;
         io.github.connerkward.tradewindlib.BridgePiece.BRIDGE_PART = BRIDGE_PART::get;
         io.github.connerkward.tradewindlib.SettlementSupportFeature.IDS = SUPPORT_IDS::get;
