@@ -69,6 +69,8 @@ public final class CanalTowns {
             PIECES.register("kit_bridge", () -> (StructurePieceType) KitBridgePiece::new);
     public static final DeferredHolder<StructurePieceType, StructurePieceType> DRAWBRIDGE =
             PIECES.register("drawbridge", () -> (StructurePieceType) DrawbridgePiece::new);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> WATER_HOUSE =
+            PIECES.register("water_house", () -> (StructurePieceType) WaterHousePiece::new);
     public static final DeferredHolder<StructurePieceType, StructurePieceType> TOWN_WALL =
             PIECES.register("town_wall", () -> (StructurePieceType) (ctx, t) -> new TownWallPiece(CanalTowns.TOWN_WALL.get(), ctx, t));
 
@@ -110,6 +112,9 @@ public final class CanalTowns {
             .comment("Place Contracts and Crates contract boards (ROAD at the market, WATER at the quay when it is a port).")
             .define("placeBoards", true);
     /** Ruined / burnt variants (tradewind_canal_villages:canal_town_ruined, canal_town_burnt). Share of towns: the weights in add_to_villages.json. */
+    public static final ModConfigSpec.BooleanValue WATER_HOUSES = B
+            .comment("Canal towns get houses that stand in the canal: water-door houses a boat rows into, and arcade houses over the towpath.")
+            .define("waterHouses", true);
     public static final ModConfigSpec.BooleanValue RUINS = B
             .comment("Generate razed (canal_town_razed; a few buildings get charred touches) canal/river towns in new chunks. false = never.",
                      "How many: the entry weights in data/tradewind_canal_villages/lithostitched/worldgen_modifier/add_to_villages.json (default ~12% razed of canal towns).")

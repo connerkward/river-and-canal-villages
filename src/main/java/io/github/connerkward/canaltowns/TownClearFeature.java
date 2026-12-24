@@ -73,6 +73,7 @@ final class TownClearFeature extends Feature<NoneFeatureConfiguration> {
                     seen.add(l);
                     ChunkPos sp = new ChunkPos(l);
                     StructureStart start;
+                    if (!level.hasChunk(sp.x, sp.z)) continue;   // out of the region's reach: asking anyway writes a whole crash report first, half a second each (MM-383)
                     try { start = level.getChunk(sp.x, sp.z, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(e.getKey()); } catch (RuntimeException ex) { continue; }
                     if (start == null || !start.isValid()) continue;
                     for (StructurePiece p : start.getPieces()) {

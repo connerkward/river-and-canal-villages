@@ -103,10 +103,19 @@ public final class Integration {
             if (done.chunks.contains(p.chunk())) continue;
             // not loaded any more (pregen, a passing chunk load): forget it; the start chunk's next load queues it again
             if (!level.isLoaded(p.centre())) { synchronized (QUEUE) { QUEUED.remove(p.chunk()); } continue; }
+            // a board's own ground may still be ungenerated: setting a block there would hold the server thread until it is (MM-383, minutes on a first start). Asked again in 2 s.
+            if (!ready(level, p.roadBoard()) || !ready(level, p.waterBoard())) { synchronized (QUEUE) { QUEUE.add(p); } continue; }
             hook(level, p);
             done.chunks.add(p.chunk());
             done.setDirty();
         }
+    }
+
+    /** The block and those beside it are in chunks that exist in memory (or there is no such board). Not {@code hasChunksAt}: that is true as soon as a chunk is asked for, and setting a block then waits for it (259 s, MM-383). */
+    private static boolean ready(ServerLevel level, BlockPos pos) { 
+        if (pos == null) return true;
+        for (int x = pos.getX() - 1 >> 4; x <= pos.getX() + 1 >> 4; x++) for (int z = pos.getZ() - 1 >> 4; z <= pos.getZ() + 1 >> 4; z++) if (level.getChunkSource().getChunkNow(x, z) == null) return false;
+        return true;
     }
 
     private static void hook(ServerLevel level, Pending p) {

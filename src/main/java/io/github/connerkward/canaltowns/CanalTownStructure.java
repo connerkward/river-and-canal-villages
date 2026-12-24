@@ -177,6 +177,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
             return;
         }
         Plan plan = Plan.layout(bank, site.riverWidth);
+        List<WaterHouses.Spot> waterside = CanalTowns.WATER_HOUSES.get() ? WaterHouses.lay(plan) : List.of();   // before anything reads the plan
         WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
         random.setLargeFeatureSeed(ctx.seed(), ctx.chunkPos().x, ctx.chunkPos().z);
 
@@ -191,15 +192,20 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
             out.addPiece(kb);
             bridgeBoxes.add(kb.getBoundingBox());
         }
-        RiverCrossing.plan(ctx, site, plan, style, bank, random, variant, out);      // drawbridge + watermill (after the bridges, before the houses)
+        RiverCrossing.plan(ctx, site, plan, style, bank, random, variant, waterside, out);      // drawbridge + watermill (after the bridges, before the houses)
         // the village: town centre in the market, houses on lots along every street, spill houses along the bank path
         Houses h = new Houses(ctx, site, plan, random, variant);
-        for (TownWallPiece wp : RiverCrossing.WALLS.get())      // the wall's access stairs rise from these cells: no house on them
-            for (int[] c : wp.accessCells()) if (Plan.in(c[0], c[1])) h.used[Plan.idx(c[0], c[1])] = true;
+        if (!RiverCrossing.WALLS.get().isEmpty()) h.keepFree(RiverCrossing.WALLS.get().getFirst());   // the first is this bank's; the far bank kept its own free
         h.townCentre(style.start());
         h.fillLots(style.houses(), Plan.LOT, Plan.STREET, 70);
         h.fillLots(style.houses(), Plan.SPILL_LOT, Plan.PATH, 10);
         for (PoolElementStructurePiece p : h.pieces) out.addPiece(p);
+        List<BoundingBox> watersideBoxes = new ArrayList<>();
+        for (WaterHouses.Spot s : waterside) {
+            WaterHousePiece p = WaterHousePiece.of(site, s, style.palette(), variant > 0);
+            out.addPiece(p);
+            watersideBoxes.add(p.walls());
+        }
         city.houses = h.houseCount;
         // fortified bridge towns: the wall height follows the median house height (StyleRules walls; house top above the street block w+1)
         if (!RiverCrossing.WALLS.get().isEmpty()) {
@@ -214,6 +220,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
             city.ruin = variant; city.ruinSeed = ruinSeed;
             List<BoundingBox> houseBoxes = new ArrayList<>();
             for (PoolElementStructurePiece p : h.pieces) houseBoxes.add(p.getBoundingBox());
+            houseBoxes.addAll(watersideBoxes);
             BoundingBox all = city.getBoundingBox();
             out.addPiece(new io.github.connerkward.tradewindlib.RuinPiece(CanalTowns.RUIN_PIECE.get(), variant, ruinSeed, w, houseBoxes, bridgeBoxes, all));
         }
@@ -229,6 +236,11 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
         final List<PoolElementStructurePiece> pieces = new ArrayList<>();
         int houseCount;
         final PoolAliasLookup alias;
+
+        /** No house on the cells the wall's stairs rise from, nor on the way in from its gates. */
+        void keepFree(TownWallPiece wall) {
+            for (int[] c : wall.accessCells()) if (Plan.in(c[0], c[1])) used[Plan.idx(c[0], c[1])] = true;
+        }
 
         Houses(GenerationContext ctx, Site site, Plan plan, RandomSource random, int variant) {
             this.ctx = ctx; this.site = site; this.plan = plan; this.random = random;

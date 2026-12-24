@@ -2,6 +2,26 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Jar name: `canal-towns-neoforge-1.21.1-<version>.jar`.
 
+## [0.7.38]
+
+- No change in the game: the check that caravan roads reach a town reads the roads correctly again.
+
+## [0.7.37]
+
+- Walled canal towns: a paved way, four blocks wide, leads from each waterfront gate to the path along the bank. Where there is open water it is built like the quay, up to the nearest land. The bridge's watermill no longer stands in front of the gate.
+
+## [0.7.36]
+
+- Walled canal towns: the gates on the waterfront street are as wide as the street now; the corner tower used to take half of them. Where a gate lies higher than the town inside, broad steps lead down to the street, and no house stands in the way.
+
+## [0.7.33]
+
+- Canal towns have houses you can row into. Four water-door houses stand on the outer canals: steer a boat through the arch, tie up at the ledge inside, and take the steps up to the rooms or the back door to the street. Large boats fit too.
+- Two arcade houses stand over the towpath: arches along the water, the street running under the upper floor, a shop behind, dormers in the roof.
+- A villager lives in each. In razed towns these houses are roofless ruins around a flooded dock.
+- The top of a tall hill no longer stays hanging in the air over a canal.
+- Only newly generated towns change. The houses can be switched off in the config.
+
 ## [0.7.32]
 
 - The old city takes its woods from Tradewind Lib's shared village palettes. The five village styles look as before.

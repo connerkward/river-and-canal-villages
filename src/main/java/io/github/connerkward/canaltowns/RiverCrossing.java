@@ -60,17 +60,17 @@ final class RiverCrossing {
         return true;
     }
 
-    static void plan(Structure.GenerationContext ctx, Site site, Plan plan, Style style, int[] bank, net.minecraft.util.RandomSource random, int variant, StructurePiecesBuilder out) {
+    static void plan(Structure.GenerationContext ctx, Site site, Plan plan, Style style, int[] bank, net.minecraft.util.RandomSource random, int variant, java.util.List<WaterHouses.Spot> waterside, StructurePiecesBuilder out) {
         try {
             WALLS.get().clear();
             if (variant != 0) {                                         // razed town (MM-D538): its add-ons are ruins of themselves, or intact when their own flag is off
                 boolean bridges = io.github.connerkward.tradewindlib.TownAddons.drawbridgesOn();
                 boolean[] millDone = {false};
-                if (bridges) run(ctx, site, plan, style, bank, random, out, true, !io.github.connerkward.tradewindlib.TownAddons.drawbridgeRazedOn(), millDone);
+                if (bridges) run(ctx, site, plan, style, bank, random, waterside, out, true, !io.github.connerkward.tradewindlib.TownAddons.drawbridgeRazedOn(), millDone);
                 if (!millDone[0]) ruinedMill(ctx, site, plan, style, bank, out);   // no drawbridge (or no bridge fitted): the water wheel still stands as its ruin
                 return;
             }
-            run(ctx, site, plan, style, bank, random, out, false, false, new boolean[1]);
+            run(ctx, site, plan, style, bank, random, waterside, out, false, false, new boolean[1]);
         } catch (RuntimeException e) {
             CanalTowns.LOG.warn("[canaltowns] bridge planning failed, town without it: {}", e.toString());
         }
@@ -169,12 +169,12 @@ final class RiverCrossing {
         return io.github.connerkward.tradewindlib.RazedTowns.addonRuined(addonFlag, razedTown);
     }
 
-    /** Bank site of the watermill {side, u0, b} nearest the centre, or null. */
-    private static int[] millSite(Structure.GenerationContext ctx, Site site, Plan plan, int[] bank, io.github.connerkward.tradewindlib.TownAddons.MillProvider millApi) {
+    /** Bank site of the watermill {side, u0, b} nearest the centre, or null. {@code clear}: blocks kept free outside a wall's gate. */
+    private static int[] millSite(Structure.GenerationContext ctx, Site site, Plan plan, int[] bank, io.github.connerkward.tradewindlib.TownAddons.MillProvider millApi, int clear) {
         int[] best = null;
         for (int sd : new int[]{1, -1}) {
             for (int k = 0; k < 6; k++) {
-                int u0 = sd > 0 ? Plan.HALF + 2 + k * 3 : -Plan.HALF - 2 - millApi.width() + 1 - k * 3;
+                int u0 = sd > 0 ? Plan.HALF + 2 + clear + k * 3 : -Plan.HALF - 2 - clear - millApi.width() + 1 - k * 3;
                 if (u0 < Plan.U0 + 1 || u0 + millApi.width() > Plan.U1 - 1) continue;
                 int b = millBank(ctx, site, plan, bank, u0);
                 if (b == Integer.MIN_VALUE) continue;
@@ -190,7 +190,7 @@ final class RiverCrossing {
         var millApi = io.github.connerkward.tradewindlib.TownAddons.mill();
         if (millApi == null || !io.github.connerkward.tradewindlib.TownAddons.millRazedOn()) return;
         WHY.setLength(0);
-        int[] best = millSite(ctx, site, plan, bank, millApi);
+        int[] best = millSite(ctx, site, plan, bank, millApi, 0);
         if (best == null) { CanalTowns.LOG.info("[canaltowns] razed town: no bank for the ruined watermill:{}", WHY); return; }
         var piece = millApi.createRuined(ctx.structureTemplateManager(), site, style.palette(), best[1], best[2]);
         if (piece != null) out.addPiece(piece);
@@ -201,7 +201,7 @@ final class RiverCrossing {
      * @param intactBridge razed town whose drawbridge flag is off: the drawbridge is built whole and working; true in an ordinary town
      * @param millDone out: set when this run placed the (ruined or intact) watermill
      */
-    private static void run(Structure.GenerationContext ctx, Site site, Plan plan, Style style, int[] bank, net.minecraft.util.RandomSource random, StructurePiecesBuilder out,
+    private static void run(Structure.GenerationContext ctx, Site site, Plan plan, Style style, int[] bank, net.minecraft.util.RandomSource random, java.util.List<WaterHouses.Spot> waterside, StructurePiecesBuilder out,
                             boolean razedTown, boolean intactBridge, boolean[] millDone) {
         boolean ruinedBridge = ruinedBridge(razedTown, !intactBridge);
         int w = site.waterY, q = plan.q;
@@ -263,7 +263,7 @@ final class RiverCrossing {
         int side = 1, mu = 0, mv = q;
         if (DrawbridgePiece.leafy(kind)) {
             WHY.setLength(0);
-            int[] best = millApi == null ? null : millSite(ctx, site, plan, bank, millApi);     // side, u0, b
+            int[] best = millApi == null ? null : millSite(ctx, site, plan, bank, millApi, kind.equals(DrawbridgePiece.FORT) ? Plan.WAY_OUT : 0);     // side, u0, b
             if (best == null && ruinedBridge) {
                 CanalTowns.LOG.info("[canaltowns] razed town: no bank for a watermill; the drawbridge ruin stands without one");
             } else if (best == null) {
@@ -279,6 +279,11 @@ final class RiverCrossing {
                 millDone[0] = true;
             }
         }
+        if (kind.equals(DrawbridgePiece.FORT)) {                         // a wall comes: room beside its corner towers, before any house takes it (MM-270)
+            plan.widenQuayEnds();
+            if (fp != null) fp.widenQuayEnds();
+        }
+        TownWallPiece farWall = fp == null || !kind.equals(DrawbridgePiece.FORT) ? null : TownWallPiece.of(CanalTowns.TOWN_WALL.get(), far, fp, look.palette(), look, ctx);
         if (fp != null) {
             out.addPiece(new OldCityPiece(far, fp, style.palette(), style.village().toString()));
             for (Plan.BridgeSpot b : fp.bridges) {
@@ -286,9 +291,11 @@ final class RiverCrossing {
                 out.addPiece(KitBridgePiece.create(ctx.structureTemplateManager(), "bridge_canal_7__" + style.palette(), far.pos(b.u(), w, b.v()), across));
             }
             CanalTownStructure.Houses h = new CanalTownStructure.Houses(ctx, far, fp, random, 0);
+            if (farWall != null) h.keepFree(farWall);
             if (symmetric) h.townCentre(style.start());
             h.fillLots(style.houses(), Plan.LOT, Plan.STREET, symmetric ? 70 : 40);
             for (var p : h.pieces) out.addPiece(p);
+            if (fullMirror) for (WaterHouses.Spot s : WaterHouses.shift(waterside, q)) out.addPiece(WaterHousePiece.of(far, s, style.palette(), false));   // frontage on both banks
             ground = new int[0];
             CanalTowns.LOG.info("[canaltowns] bridge town ({}): {} houses on the far bank", symmetric ? "symmetric, " + fp.vEnd + " rows deep" : "far grid", h.houseCount);
         }
@@ -296,7 +303,8 @@ final class RiverCrossing {
         if (kind.equals(DrawbridgePiece.FORT)) {
             TownWallPiece nearWall = TownWallPiece.of(CanalTowns.TOWN_WALL.get(), site, plan, palette, look, ctx);
             out.addPiece(nearWall); WALLS.get().add(nearWall);
-            if (fp != null) { TownWallPiece farWall = TownWallPiece.of(CanalTowns.TOWN_WALL.get(), far, fp, palette, look, ctx); out.addPiece(farWall); WALLS.get().add(farWall); }
+            plan.waysOut((u, v) -> { Site.Probe p = Site.probe(ctx, site.x(u, v), site.z(u, v)); return p.water() || p.top() < w; });
+            if (farWall != null) { out.addPiece(farWall); WALLS.get().add(farWall); }
         }
         out.addPiece(new DrawbridgePiece(site, q, vfm, side, mu, mv, ground, palette, kind, dbl && DrawbridgePiece.leafy(kind), geo, ruinedBridge));
         CanalTowns.LOG.info("[canaltowns] bridge: {} ({} leaf, {} scale, {} / {} / {} water, moss {} cracked {}) at {} over {} rows (q {} far {}), far bank {}, mill at u {} row {}, machinery side {}",

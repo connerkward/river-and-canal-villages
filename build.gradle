@@ -9,9 +9,26 @@ base { archivesName = 'canal-towns-neoforge-1.21.1' }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+sourceSets {
+    gametest {   // dev runs only, never in the shipped jar
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
 neoForge {
     version = project.neo_version
+    addModdingDependenciesTo(sourceSets.gametest)
     runs {
+        // ./gw runGameTestServer : a canal town's waterside houses with real boats and villagers, no client (-Pdump=<folder> writes the blocks for tools/build-view)
+        gameTestServer {
+            type = 'gameTestServer'
+            sourceSet = sourceSets.gametest
+            loadedMods = [mods.create('canaltowns_gametest') { modSourceSets = [sourceSets.main, sourceSets.gametest] }]
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            if (project.hasProperty('dump')) systemProperty 'canaltowns.dump', project.property('dump')
+            gameDirectory = project.file('build/gametest-run')
+        }
         server {
             server()
             programArgument '--nogui'
@@ -42,6 +59,8 @@ def twLib = files("libs/tradewind-lib-neoforge-1.21.1-${lib_version}.jar")
 dependencies {
     compileOnly twLib
     testImplementation twLib
+    gametestImplementation twLib
+    gametestRuntimeOnly fileTree(dir: 'libs/gametest', include: '*.jar')   // Boatload and its library, when they are there: the pack's large boat
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
 }
@@ -51,3 +70,4 @@ sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 tasks.named("test", Test) {
     useJUnitPlatform()
 }
+tasks.matching { it.name == 'runGameTestServer' }.configureEach { doFirst { project.file('build/gametest-run').deleteDir() } }

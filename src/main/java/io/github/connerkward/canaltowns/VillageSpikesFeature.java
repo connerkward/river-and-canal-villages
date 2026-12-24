@@ -91,7 +91,8 @@ final class VillageSpikesFeature extends Feature<NoneFeatureConfiguration> {
                         ChunkPos sp = new ChunkPos(l);
                         StructureStart start;
                         try {
-                            start = level.getChunk(sp.x, sp.z, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(s);
+                            start = !level.hasChunk(sp.x, sp.z) ? null   // out of the region's reach: asking anyway writes a whole crash report first, half a second each (MM-383)
+                                    : level.getChunk(sp.x, sp.z, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(s);
                         } catch (RuntimeException ex) {
                             start = null;
                         }

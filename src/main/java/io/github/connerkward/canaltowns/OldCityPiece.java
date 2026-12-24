@@ -125,12 +125,12 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
                 case Plan.RIVER -> {
                     int top = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1;
                     if (top < w) break;                                   // already water here
-                    for (int y = w + 1; y <= Math.min(top, w + 24); y++) put(level, m.set(x, y, z), Blocks.AIR.defaultBlockState(), chunkBox);
+                    for (int y = w + 1; y <= top; y++) put(level, m.set(x, y, z), Blocks.AIR.defaultBlockState(), chunkBox);
                     for (int y = w - 2; y <= w; y++) put(level, m.set(x, y, z), Blocks.WATER.defaultBlockState(), chunkBox);
                     if (!solid(level, m.set(x, w - 3, z))) put(level, m, Blocks.GRAVEL.defaultBlockState(), chunkBox);
                 }
                 case Plan.CANAL -> {
-                    for (int y = w + 1; y <= w + 24; y++) clear(level, m.set(x, y, z), chunkBox);
+                    for (int y = w + 1, sky = sky(level, x, z); y <= sky; y++) clear(level, m.set(x, y, z), chunkBox);
                     for (int y = w - 2; y <= w; y++) put(level, m.set(x, y, z), Blocks.WATER.defaultBlockState(), chunkBox);
                     put(level, m.set(x, w - 3, z), oldStone(x, w - 3, z), chunkBox);
                     if (!solid(level, m.set(x, w - 4, z))) put(level, m, oldStone(x, w - 4, z), chunkBox);
@@ -140,8 +140,9 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
                     int top = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
                     BlockState s = level.getBlockState(m.set(x, top, z));
                     if (!s.getFluidState().isEmpty() || top < w) break;
-                    put(level, m, pathBlock(x, z), chunkBox);
-                    for (int y = top + 1; y <= top + 3; y++) clear(level, m.set(x, y, z), chunkBox);
+                    int at = pathFloor(u, top);
+                    put(level, m.set(x, at, z), pathBlock(x, z), chunkBox);
+                    for (int y = at + 1; y <= top + 3; y++) clear(level, m.set(x, y, z), chunkBox);
                 }
                 default -> platform(level, m, x, z, u, v, t, chunkBox);
             }
@@ -150,13 +151,19 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
         if (ruin > 0) RuinCity.apply(this, level, chunkBox, ruinSeed, ruin);
     }
 
+    /** The path's height on ground at {@code top}: just outside the town it is cut through a hill down to the highest floor a gate can have (MM-680). */
+    private int pathFloor(int u, int top) {
+        boolean byTheGate = u < -Plan.HALF && u >= -Plan.HALF - Plan.WAY_OUT || u >= Plan.HALF && u < Plan.HALF + Plan.WAY_OUT;
+        return byTheGate && top <= site.waterY + 12 ? Math.min(top, site.waterY + 4) : top;
+    }
+
     private void platform(WorldGenLevel level, BlockPos.MutableBlockPos m, int x, int z, int u, int v, byte t, BoundingBox cb) {
         int w = site.waterY;
         boolean edge = false;
         int[][] d = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         for (int[] k : d) if (Plan.isWater(plan.get(u + k[0], v + k[1]))) edge = true;
         // clear the air space above street level (houses are placed after this piece and fill their own boxes)
-        for (int y = w + 2; y <= w + 30; y++) clear(level, m.set(x, y, z), cb);
+        for (int y = w + 2, sky = sky(level, x, z); y <= sky; y++) clear(level, m.set(x, y, z), cb);
         if (t == Plan.LANDING || landingDir(u, v) >= 0) {
             for (int y = w - 3; y <= w; y++) put(level, m.set(x, y, z), oldStone(x, y, z), cb);
             for (int y = w + 1; y <= w + 3; y++) put(level, m.set(x, y, z), Blocks.AIR.defaultBlockState(), cb);
@@ -188,7 +195,7 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
         else surface = paving(x, z);
         put(level, m.set(x, w + 1, z), surface, cb);
         // a lantern on a post every 12 blocks along the waterfront quay street's inner row
-        if (t == Plan.STREET && v == plan.q + 3 && Math.floorMod(u, 12) == 6) {
+        if (t == Plan.STREET && v == plan.q + 3 && Math.abs(u) <= Plan.HALF && Math.floorMod(u, 12) == 6) {
             put(level, m.set(x, w + 2, z), postBlock(), cb);
             put(level, m.set(x, w + 3, z), Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, false), cb);
         }
@@ -227,10 +234,11 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
         h ^= h >>> 13; h *= 0x5bd1e995; h ^= h >>> 15;
         return h & 0x7fffffff;
     }
-    BlockState oldStone(int x, int y, int z) {
+    BlockState oldStone(int x, int y, int z) { return oldStone(palette, site.waterY, x, y, z); }
+    static BlockState oldStone(String palette, int waterY, int x, int y, int z) {
         int r = hash(x, y, z) % 100;
         if (palette.equals("desert")) return (r < 60 ? Blocks.CUT_SANDSTONE : r < 85 ? Blocks.SANDSTONE : Blocks.SMOOTH_SANDSTONE).defaultBlockState();
-        if (y <= site.waterY && r < 25) return Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+        if (y <= waterY && r < 25) return Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
         return (r < 78 ? Blocks.STONE_BRICKS : r < 88 ? Blocks.CRACKED_STONE_BRICKS : Blocks.MOSSY_STONE_BRICKS).defaultBlockState();
     }
     private BlockState paving(int x, int z) {
@@ -265,6 +273,8 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
             put(level, m, stone ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.DIRT.defaultBlockState(), cb);
         }
     }
+    /** How far up to clear a column: past the hill that stood there, or its top would hang over the town. */
+    private int sky(WorldGenLevel level, int x, int z) { return Math.max(site.waterY + 30, level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z)); }
     private static void clear(WorldGenLevel level, BlockPos p, BoundingBox cb) {
         if (!level.getBlockState(p).isAir()) put(level, p, Blocks.AIR.defaultBlockState(), cb);
     }

@@ -112,11 +112,14 @@ final class RoadGuard {
             Collection<?> edges = (Collection<?>) graph.getClass().getMethod("edges").invoke(graph);
             if (edges == null || edges.isEmpty()) return false;
             List<double[]> polys = new ArrayList<>();
+            // through the public interface: the edge's own class is hidden, and a method taken from it may not be called
+            Class<?> api = Class.forName("dev.connerward.caravanroads.api.GraphEdge");
+            Method kindOf = api.getMethod("kind"), line = api.getMethod("polyline");
             for (Object edge : edges) {
-                Object kind = edge.getClass().getMethod("kind").invoke(edge);
+                Object kind = kindOf.invoke(edge);
                 if (!"ROAD".equals(String.valueOf(kind))) continue;
                 @SuppressWarnings("unchecked")
-                List<BlockPos> pts = (List<BlockPos>) edge.getClass().getMethod("polyline").invoke(edge);
+                List<BlockPos> pts = (List<BlockPos>) line.invoke(edge);
                 if (pts == null || pts.isEmpty()) continue;
                 double[] arr = new double[pts.size() * 2];
                 for (int i = 0; i < pts.size(); i++) {
