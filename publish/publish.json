@@ -68,12 +68,16 @@
       "build/**",
       "run/**",
       ".gradle/**",
-      "libs/**"
+      "libs/**",
+      "publish/features.json"
     ],
     "jar_exclude": []
   },
   "curseforge": {
     "project_id": 1878897,
-    "url": "https://www.curseforge.com/minecraft/mc-mods/tradewind-river-and-canal-villages"
+    "url": "https://www.curseforge.com/minecraft/mc-mods/tradewind-river-and-canal-villages",
+    "files": {
+      "0.7.32": 10562195
+    }
   }
 }

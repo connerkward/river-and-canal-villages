@@ -1,5 +1,7 @@
 package io.github.connerkward.canaltowns;
 
+import io.github.connerkward.tradewindlib.TownWallPiece;
+
 import io.github.connerkward.tradewindlib.BridgePiece;
 
 import io.github.connerkward.tradewindlib.KitBridgePiece;
@@ -68,7 +70,7 @@ public final class CanalTowns {
     public static final DeferredHolder<StructurePieceType, StructurePieceType> DRAWBRIDGE =
             PIECES.register("drawbridge", () -> (StructurePieceType) DrawbridgePiece::new);
     public static final DeferredHolder<StructurePieceType, StructurePieceType> TOWN_WALL =
-            PIECES.register("town_wall", () -> (StructurePieceType) TownWallPiece::new);
+            PIECES.register("town_wall", () -> (StructurePieceType) (ctx, t) -> new TownWallPiece(CanalTowns.TOWN_WALL.get(), ctx, t));
 
     // ---- config (common: read by world generation on every side) ----
     static final ModConfigSpec.Builder B = new ModConfigSpec.Builder();
@@ -105,7 +107,7 @@ public final class CanalTowns {
             .comment("Register each town's own quays/piers with ports-mod as its port (PortsApi.adoptPort).")
             .define("adoptPorts", true);
     public static final ModConfigSpec.BooleanValue PLACE_BOARDS = B
-            .comment("Place civ-layer contract boards (ROAD at the market, WATER at the quay when it is a port).")
+            .comment("Place Contracts and Crates contract boards (ROAD at the market, WATER at the quay when it is a port).")
             .define("placeBoards", true);
     /** Ruined / burnt variants (tradewind_canal_villages:canal_town_ruined, canal_town_burnt). Share of towns: the weights in add_to_villages.json. */
     public static final ModConfigSpec.BooleanValue RUINS = B
@@ -119,14 +121,14 @@ public final class CanalTowns {
     public static final ModConfigSpec.BooleanValue ANCIENT_BRIDGES = B
             .comment("Generate ancient stone bridges with a later timber retrofit (broken stone arches, a trestle where the centre fell) over sea-level rivers.",
                      "false = never. Rarity: the structure set data/tradewind_canal_villages/worldgen/structure_set/ancient_bridges.json times the chance below.")
-            .define("ancientBridges", false);
+            .define("ancientBridges", true);
     public static final ModConfigSpec.DoubleValue ANCIENT_BRIDGE_CHANCE = B
             .comment("Chance that a grid cell of the ancient-bridge set on a river becomes one (0..1).")
             .defineInRange("ancientBridgeChance", 0.6, 0.0, 1.0);
     public static final ModConfigSpec.BooleanValue ILLAGER_BRIDGES = B
             .comment("Generate illager bridge outposts: the ancient bridge hastily patched by raiders, a camp (tents, towers, barricades, cage, loot cart),",
                      "razed village remains and a few pillagers / vindicators (structure spawns like a pillager outpost). false = never.")
-            .define("illagerBridges", false);
+            .define("illagerBridges", true);
     public static final ModConfigSpec.DoubleValue ILLAGER_BRIDGE_CHANCE = B
             .comment("Chance that a grid cell of the illager-bridge set on a river becomes one (0..1).")
             .defineInRange("illagerBridgeChance", 0.5, 0.0, 1.0);
@@ -138,10 +140,9 @@ public final class CanalTowns {
     public static final ModConfigSpec.IntValue SUPPORT_MAX_DEPTH = B
             .comment("Most blocks filled under one gravity block (a deeper cavity keeps a stone plug that holds it).")
             .defineInRange("settlementSupportMaxDepth", 64, 1, 384);
-    static final List<String> SUPPORT_IDS_DEFAULT = List.of("^(?!.*(grave|outpost)).*(village|tradewind_canal_villages:|tradewind_cliff_villages:|tidal|seafarer)");
     public static final ModConfigSpec.ConfigValue<List<? extends String>> SUPPORT_IDS = B
             .comment("Structure ids (regex, any match) treated as settlements; only SURFACE_STRUCTURES structures are checked.")
-            .defineListAllowEmpty("settlementSupportIds", SUPPORT_IDS_DEFAULT, () -> "", o -> o instanceof String);
+            .defineListAllowEmpty("settlementSupportIds", SupportIds.DEFAULT, () -> "", o -> o instanceof String);
     /** Village spikes (VillageSpikesFeature + SpikePlan; Conner 2026-12-08, redone 2026-12-09 as set dressing at military pieces and entrances). */
     public static final ModConfigSpec.BooleanValue VILLAGE_SPIKES = B
             .comment("Village spikes: in NEW chunks, small groups of outward-leaning Simply Traps wooden stakes where a defence makes sense:",
@@ -158,17 +159,17 @@ public final class CanalTowns {
     public static final ModConfigSpec.DoubleValue SPIKES_CHEVAL_CHANCE = B
             .comment("Chance a barracks (town or city) or a wall tower gets a cheval-de-frise (log beam with stakes both ways) instead of a cluster.")
             .defineInRange("villageSpikesChevalChance", 0.35, 0.0, 1.0);
-    /** Ancient gorge bridge (stone arc over a dry canyon, later timber retrofit). Off by default. */
+    /** Ancient gorge bridge (stone arc over a dry canyon, later timber retrofit). On by default. */
     public static final ModConfigSpec.BooleanValue GORGE_ANCIENT_BRIDGES = B
             .comment("Generate the ancient gorge bridge: a stone arc over a dry canyon with a timber retrofit.")
-            .define("gorgeAncientBridge", false);
+            .define("gorgeAncientBridge", true);
     public static final ModConfigSpec.DoubleValue GORGE_ANCIENT_CHANCE = B
             .comment("Chance a qualifying canyon chunk builds the ancient gorge bridge (0..1).")
             .defineInRange("gorgeAncientBridgeChance", 0.6, 0.0, 1.0);
-    /** Illager gorge bridge (blown span, haphazard repairs, camps on both rims). Off by default. */
+    /** Illager gorge bridge (blown span, haphazard repairs, camps on both rims). On by default. */
     public static final ModConfigSpec.BooleanValue GORGE_ILLAGER_BRIDGES = B
             .comment("Generate the illager gorge bridge: a blown-out canyon bridge repaired in a hurry, with camps on both rims.")
-            .define("gorgeIllagerBridge", false);
+            .define("gorgeIllagerBridge", true);
     public static final ModConfigSpec.DoubleValue GORGE_ILLAGER_CHANCE = B
             .comment("Chance a qualifying canyon chunk builds the illager gorge bridge (0..1).")
             .defineInRange("gorgeIllagerBridgeChance", 0.5, 0.0, 1.0);
@@ -250,6 +251,37 @@ public final class CanalTowns {
     public static final ModConfigSpec.DoubleValue SURFACE_WATER_MAX = B
             .comment("surfaceWaterIds: veto when more than this share of the sampled columns under the surface pieces (+4 blocks) is planned water.")
             .defineInRange("surfaceWaterMaxShare", 0.10, 0.0, 1.0);
+    // ---- Terrain fit (Tradewind Lib 0.7.26, MM-D633): no surface structure on a pedestal or over a drop ----
+    public static final ModConfigSpec.BooleanValue TERRAIN_FIT_ON = B
+            .comment("Terrain fit: a rigid surface structure whose downhill part would hang in the air (a Cloudy Temple with 40 blocks of air under half of it, gen11 -1438,380) is",
+                     "moved (jigsaw starts: sunk into the slope, then slid sideways, the cheapest fit) or vetoed (other starts, or when nothing fits). false = off.")
+            .define("terrainFitEnabled", true);
+    public static final ModConfigSpec.IntValue TERRAIN_FIT_TOLERANCE = B
+            .comment("terrainFit: blocks of air under a column's lowest surface piece that still count as seated.")
+            .defineInRange("terrainFitTolerance", 4, 0, 32);
+    public static final ModConfigSpec.DoubleValue TERRAIN_FIT_MAX_HANG = B
+            .comment("terrainFit: most share of the covered columns that may hang above the tolerance.")
+            .defineInRange("terrainFitMaxHang", 0.15, 0.0, 1.0);
+    public static final ModConfigSpec.IntValue TERRAIN_FIT_MAX_SINK = B
+            .comment("terrainFit: deepest a start may be sunk into the slope, in blocks.")
+            .defineInRange("terrainFitMaxSink", 8, 0, 32);
+    public static final ModConfigSpec.IntValue TERRAIN_FIT_MAX_SHIFT = B
+            .comment("terrainFit: farthest a jigsaw start may be slid sideways to find ground, in blocks (0 = never slid).")
+            .defineInRange("terrainFitMaxShift", 48, 0, 128);
+    public static final ModConfigSpec.ConfigValue<String> TERRAIN_FIT_EXEMPT = B
+            .comment("terrainFit: regex (find) of structure ids that stand where they stand by design (sea islands, volcanoes, boss arenas, our own sited towns, bridges, ships). Ids matching",
+                     "noFloatAllowRegex are never tested either, and neither are jigsaw structures with a fixed y (no project_start_to_heightmap). Empty = test everything else.")
+            .define("terrainFitExemptIds", io.github.connerkward.tradewindlib.VetoSettings.TERRAIN_FIT_EXEMPT_IDS);
+    private static volatile java.util.regex.Pattern terrainFitExempt;
+    private static volatile String terrainFitExemptSrc;
+    public static java.util.regex.Pattern terrainFitExemptPattern() {
+        String src = TERRAIN_FIT_EXEMPT.get();
+        if (terrainFitExempt == null || !src.equals(terrainFitExemptSrc)) {
+            try { terrainFitExempt = src.isEmpty() ? java.util.regex.Pattern.compile("(?!)") : java.util.regex.Pattern.compile(src); } catch (RuntimeException e) { terrainFitExempt = java.util.regex.Pattern.compile("(?!)"); }
+            terrainFitExemptSrc = src;
+        }
+        return terrainFitExempt;
+    }
     private static volatile java.util.regex.Pattern surfaceWater;
     private static volatile String surfaceWaterSrc;
     public static java.util.regex.Pattern surfaceWaterPattern() {
@@ -417,14 +449,19 @@ public final class CanalTowns {
         try { return VILLAGE_SPIKES.get(); } catch (IllegalStateException e) { return true; }
     }
 
-    private static SpikePlan.Cfg spikeCfg;
-    private static List<?> spikeCfgKey;
+    /** The config key and the Cfg built from it, swapped as one immutable pair: two fields (key written after cfg, neither volatile) let a worker thread see the new key with the old or null cfg. */
+    private record SpikeCfgCache(List<?> key, SpikePlan.Cfg cfg) {}
+    private static volatile SpikeCfgCache spikeCfgCache;
 
     static SpikePlan.Cfg spikeCfg() {
         try {
             List<?> key = List.of(SPIKES_MILITARY.get(), SPIKES_TIER_MAX.get(), SPIKES_CHEVAL_CHANCE.get());
-            if (!key.equals(spikeCfgKey)) { spikeCfg = SpikePlan.cfgOf(SPIKES_MILITARY.get(), SPIKES_TIER_MAX.get(), SPIKES_CHEVAL_CHANCE.get()); spikeCfgKey = key; }
-            return spikeCfg;
+            SpikeCfgCache c = spikeCfgCache;
+            if (c == null || !key.equals(c.key())) {
+                c = new SpikeCfgCache(key, SpikePlan.cfgOf(SPIKES_MILITARY.get(), SPIKES_TIER_MAX.get(), SPIKES_CHEVAL_CHANCE.get()));
+                spikeCfgCache = c;
+            }
+            return c.cfg();
         } catch (IllegalStateException e) { return SpikePlan.cfgOf(SpikePlan.MILITARY_DEFAULT, List.of(1, 2, 4, 6), 0.35); }
     }
 

@@ -20,10 +20,10 @@ final class GorgeSearch {
     }
 
     static BridgeStructure.GorgeSite find(Heights heights, int bx, int bz) {
-        // One chunk per structure-set cell is far too narrow a net for a gorge: try a 5x5 window of centres (+-32 blocks,
+        // One chunk per structure-set cell is far too narrow a net for a gorge: try a 7x7 window of centres (+-48 blocks, MM-D634: was 5x5 / +-32,
         // nearest first) so a crossing anywhere near the cell chunk is found. Pieces stay within the 8-chunk reference range.
         GorgeColumns cols = new GorgeColumns(heights);
-        int[] mags = {0, 16, 32};
+        int[] mags = {0, 16, 32, 48};
         for (int ring : mags) {
             for (int mi : mags) {
                 for (int mj : mags) {

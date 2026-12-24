@@ -6,6 +6,7 @@ import io.github.connerkward.tradewindlib.RuinRules;
 
 import io.github.connerkward.tradewindlib.QuayLandings;
 
+import io.github.connerkward.tradewindlib.Palettes;
 import io.github.connerkward.tradewindlib.Plan;
 
 import net.minecraft.core.BlockPos;
@@ -242,22 +243,10 @@ public final class OldCityPiece extends StructurePiece implements PieceBeardifie
         if (palette.equals("desert")) return Blocks.SMOOTH_SANDSTONE.defaultBlockState();
         return (hash(x, 3, z) % 10 < 7 ? Blocks.DIRT_PATH : Blocks.COARSE_DIRT).defaultBlockState();
     }
-    private BlockState planks() {
-        return (switch (palette) { case "desert" -> Blocks.JUNGLE_PLANKS; case "savanna" -> Blocks.ACACIA_PLANKS;
-            case "taiga", "snowy" -> Blocks.SPRUCE_PLANKS; default -> Blocks.OAK_PLANKS; }).defaultBlockState();
-    }
-    private BlockState woodStairs() {
-        return (switch (palette) { case "desert" -> Blocks.JUNGLE_STAIRS; case "savanna" -> Blocks.ACACIA_STAIRS;
-            case "taiga", "snowy" -> Blocks.SPRUCE_STAIRS; default -> Blocks.OAK_STAIRS; }).defaultBlockState();
-    }
-    private BlockState log() {
-        return (switch (palette) { case "desert" -> Blocks.JUNGLE_LOG; case "savanna" -> Blocks.ACACIA_LOG;
-            case "taiga", "snowy" -> Blocks.SPRUCE_LOG; default -> Blocks.OAK_LOG; }).defaultBlockState();
-    }
-    private BlockState fence() {
-        return (switch (palette) { case "desert" -> Blocks.JUNGLE_FENCE; case "savanna" -> Blocks.ACACIA_FENCE;
-            case "taiga", "snowy" -> Blocks.SPRUCE_FENCE; default -> Blocks.OAK_FENCE; }).defaultBlockState();
-    }
+    private BlockState planks() { return Palettes.state(palette, "planks", Blocks.OAK_PLANKS); }
+    private BlockState woodStairs() { return Palettes.state(palette, "stairs", Blocks.OAK_STAIRS); }
+    private BlockState log() { return Palettes.state(palette, "log", Blocks.OAK_LOG); }
+    private BlockState fence() { return Palettes.state(palette, "fence", Blocks.OAK_FENCE); }
     private BlockState postBlock() { return palette.equals("desert") ? Blocks.SANDSTONE_WALL.defaultBlockState() : Blocks.STONE_BRICK_WALL.defaultBlockState(); }
 
     private Direction stairFacing(byte d) {

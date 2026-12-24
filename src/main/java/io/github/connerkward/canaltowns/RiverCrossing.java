@@ -1,5 +1,7 @@
 package io.github.connerkward.canaltowns;
 
+import io.github.connerkward.tradewindlib.TownWallPiece;
+
 import io.github.connerkward.tradewindlib.KitBridgePiece;
 
 import io.github.connerkward.tradewindlib.Site;
@@ -292,9 +294,9 @@ final class RiverCrossing {
         }
         String palette = look.palette();   // chinese: suzhou only in a Chinese village, else the biome's own palette (reskin)
         if (kind.equals(DrawbridgePiece.FORT)) {
-            TownWallPiece nearWall = TownWallPiece.of(site, plan, palette, look, ctx);
+            TownWallPiece nearWall = TownWallPiece.of(CanalTowns.TOWN_WALL.get(), site, plan, palette, look, ctx);
             out.addPiece(nearWall); WALLS.get().add(nearWall);
-            if (fp != null) { TownWallPiece farWall = TownWallPiece.of(far, fp, palette, look, ctx); out.addPiece(farWall); WALLS.get().add(farWall); }
+            if (fp != null) { TownWallPiece farWall = TownWallPiece.of(CanalTowns.TOWN_WALL.get(), far, fp, palette, look, ctx); out.addPiece(farWall); WALLS.get().add(farWall); }
         }
         out.addPiece(new DrawbridgePiece(site, q, vfm, side, mu, mv, ground, palette, kind, dbl && DrawbridgePiece.leafy(kind), geo, ruinedBridge));
         CanalTowns.LOG.info("[canaltowns] bridge: {} ({} leaf, {} scale, {} / {} / {} water, moss {} cracked {}) at {} over {} rows (q {} far {}), far bank {}, mill at u {} row {}, machinery side {}",

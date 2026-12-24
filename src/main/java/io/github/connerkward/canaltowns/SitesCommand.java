@@ -30,6 +30,9 @@ public final class SitesCommand {
         e.getDispatcher().register(Commands.literal("canaltowns").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("sites").then(Commands.argument("radius", IntegerArgumentType.integer(256, 20000))
                         .executes(c -> run(c, "canal_town"))))
+                // MM-D634: real-chance census of every start attempt of one structure set (flags and chances as configured, no forcing)
+                .then(Commands.literal("count").then(Commands.argument("set", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                        .then(Commands.argument("radius", IntegerArgumentType.integer(256, 20000)).executes(SitesCommand::count))))
                 .then(Commands.literal("hills").then(Commands.argument("radius", IntegerArgumentType.integer(256, 20000))
                         .executes(c -> run(c, "windmill_hill"))))
                 .then(Commands.literal("gorges").then(Commands.argument("radius", IntegerArgumentType.integer(256, 20000))
@@ -72,6 +75,64 @@ public final class SitesCommand {
             try (var forced = io.github.connerkward.tradewindlib.TradewindLib.forcePlacement()) { scan(level, at, r, structure, msg -> level.getServer().execute(() -> src.sendSystemMessage(Component.literal(msg)))); }
             finally { RUNNING.set(false); }
         }, "canaltowns-sites");
+        t.setDaemon(true); t.start();
+        return 1;
+    }
+
+    /**
+     * {@code /canaltowns count <structure_set> <radius>}: walks every cell of a random_spread structure set within radius of the caller and, per cell,
+     * does what vanilla does (weighted pick, retry the rest when a start is invalid), under the configured flags and chances (nothing forced).
+     * Counts start ATTEMPTS that find a site after the set's own exclusion zone; the major-structure spacing veto and keep areas are applied later in real
+     * generation and are not counted here. Deterministic per seed, so before/after runs compare cell by cell.
+     */
+    private static int count(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c) {
+        ServerLevel level = c.getSource().getLevel();
+        BlockPos at = BlockPos.containing(c.getSource().getPosition());
+        int r = IntegerArgumentType.getInteger(c, "radius");
+        ResourceLocation setId = net.minecraft.commands.arguments.ResourceLocationArgument.getId(c, "set");
+        if (!RUNNING.compareAndSet(false, true)) { c.getSource().sendFailure(Component.literal("already running")); return 0; }
+        var src = c.getSource();
+        Thread t = new Thread(() -> {
+            try {
+                var access = level.registryAccess();
+                StructureSet set = access.registryOrThrow(Registries.STRUCTURE_SET).get(setId);
+                if (set == null || !(set.placement() instanceof RandomSpreadStructurePlacement rs)) { level.getServer().execute(() -> src.sendSystemMessage(Component.literal("no random_spread set " + setId))); return; }
+                var gen = level.getChunkSource().getGenerator();
+                long seed = level.getSeed();
+                int spacing = rs.spacing() * 16, cells = 0, excluded = 0;
+                java.util.Map<String, Integer> won = new java.util.TreeMap<>();
+                long t0 = System.currentTimeMillis();
+                var structReg = access.registryOrThrow(Registries.STRUCTURE);
+                for (int gx = Math.floorDiv(at.getX() - r, spacing); gx <= Math.floorDiv(at.getX() + r, spacing); gx++)
+                    for (int gz = Math.floorDiv(at.getZ() - r, spacing); gz <= Math.floorDiv(at.getZ() + r, spacing); gz++) {
+                        ChunkPos cp = rs.getPotentialStructureChunk(seed, gx * rs.spacing(), gz * rs.spacing());
+                        cells++;
+                        if (!rs.isStructureChunk(level.getChunkSource().getGeneratorState(), cp.x, cp.z)) { excluded++; continue; }   // frequency / exclusion_zone of the set
+                        var list = new java.util.ArrayList<>(set.structures());
+                        var rnd = new net.minecraft.world.level.levelgen.WorldgenRandom(new net.minecraft.world.level.levelgen.LegacyRandomSource(0L));
+                        rnd.setLargeFeatureSeed(seed, cp.x, cp.z);
+                        int total = 0;
+                        for (var e : list) total += e.weight();
+                        while (!list.isEmpty()) {
+                            int j = rnd.nextInt(total), k = 0;
+                            for (var e : list) { j -= e.weight(); if (j < 0) break; k++; }
+                            var chosen = list.get(k);
+                            Structure st = chosen.structure().value();
+                            var start = st.generate(access, gen, gen.getBiomeSource(), level.getChunkSource().randomState(), level.getStructureManager(), seed, cp, 0, level, st.biomes()::contains);
+                            if (start.isValid()) {
+                                var key = structReg.getKey(st);
+                                won.merge(key == null ? "?" : key.toString(), 1, Integer::sum);
+                                break;
+                            }
+                            total -= chosen.weight();
+                            list.remove(k);
+                        }
+                    }
+                String m = "count " + setId + ": " + won + " of " + cells + " cells (" + excluded + " lost to the set's exclusion zone) within " + r + " of " + at.toShortString() + " (" + (System.currentTimeMillis() - t0) / 1000 + " s)";
+                CanalTowns.LOG.info("[canaltowns] {}", m);
+                level.getServer().execute(() -> src.sendSystemMessage(Component.literal(m)));
+            } finally { RUNNING.set(false); }
+        }, "canaltowns-count");
         t.setDaemon(true); t.start();
         return 1;
     }

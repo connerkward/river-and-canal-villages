@@ -30,7 +30,7 @@ class GorgeSearchTest {
         }
 
         BridgeStructure.GorgeSite findGorge(int bx, int bz) {
-            int[] mags = {0, 16, 32};
+            int[] mags = {0, 16, 32, 48};
             for (int ring : mags)
                 for (int mi : mags)
                     for (int mj : mags) {

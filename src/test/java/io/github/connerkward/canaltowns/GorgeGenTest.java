@@ -30,7 +30,7 @@ class GorgeGenTest {
             for (int width : new int[]{10, 16, 24, 32, 44})
                 for (long seed = 1; seed <= 5; seed++) {
                     int[] top = gorge(6, width, 22);
-                    BridgeGen.Wood w = new BridgeGen.Wood("spruce", kind.equals(GorgeGen.ILLAGER));
+                    BridgeGen.Wood w = new BridgeGen.Wood("spruce");
                     BridgeGen.Grid g = GorgeGen.bridge(new GorgeGen.Bridge(top, 0, seed, kind, w,
                             kind.equals(GorgeGen.ILLAGER) ? 0.85 : 0.7));
                     int prev = Integer.MIN_VALUE;
@@ -54,7 +54,7 @@ class GorgeGenTest {
         int depth = 22;
         for (String kind : new String[]{GorgeGen.ANCIENT, GorgeGen.ILLAGER}) for (long seed = 1; seed <= 5; seed++) {
             int[] top = gorge(6, 28, depth);
-            BridgeGen.Wood w = new BridgeGen.Wood("spruce", kind.equals(GorgeGen.ILLAGER));
+            BridgeGen.Wood w = new BridgeGen.Wood("spruce");
             BridgeGen.Grid g = GorgeGen.bridge(new GorgeGen.Bridge(top, 0, seed, kind, w, 0.8));
             int floor = -depth + 1;
             for (int x = -6; x <= 6; x++) for (int z = -2; z <= top.length + 2; z++) {
@@ -86,7 +86,7 @@ class GorgeGenTest {
                     top[top.length - 1 - i] = rim[rim.length - 1 - i];
                 }
                 for (int i = rim.length; i < top.length - rim.length; i++) top[i] = -18;
-                BridgeGen.Wood w = new BridgeGen.Wood("spruce", kind.equals(GorgeGen.ILLAGER));
+                BridgeGen.Wood w = new BridgeGen.Wood("spruce");
                 BridgeGen.Grid g = GorgeGen.bridge(new GorgeGen.Bridge(top, 0, 42L, kind, w, 0.85));
                 for (int s = 1; s < top.length; s++) {
                     int yA = -99, yB = -99;
@@ -110,7 +110,7 @@ class GorgeGenTest {
             for (long seed = 1; seed <= 5; seed++) {
                 final long fseed = seed;
                 int[] top = gorge(6, 20, 18);
-                BridgeGen.Wood w = new BridgeGen.Wood("spruce", kind.equals(GorgeGen.ILLAGER));
+                BridgeGen.Wood w = new BridgeGen.Wood("spruce");
                 BridgeGen.Grid g = GorgeGen.bridge(new GorgeGen.Bridge(top, 0, seed, kind, w, 0.85));
                 g.each((x, z, y, c) -> {
                     if (c.air()) return;

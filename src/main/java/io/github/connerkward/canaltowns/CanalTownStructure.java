@@ -1,5 +1,7 @@
 package io.github.connerkward.canaltowns;
 
+import io.github.connerkward.tradewindlib.TownWallPiece;
+
 import io.github.connerkward.tradewindlib.CoarseExistence;
 
 import io.github.connerkward.tradewindlib.KitBridgePiece;
@@ -106,7 +108,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
         if (coarse == null) return false;
         Site biomeSite = coarse.site(ctx.chunkGenerator().getSeaLevel());
         BlockPos biomeStub = biomeSite.pos(0, biomeSite.waterY + 2, 12);
-        Holder<Biome> biome = Site.biome(ctx, biomeStub.getX(), biomeStub.getY(), biomeStub.getZ());
+        Holder<Biome> biome = Site.styleBiome(ctx, biomeStub.getX(), biomeStub.getY(), biomeStub.getZ());   // MM-D587: the darker biome of the footprint
         WorldgenRandom styleRandom = new WorldgenRandom(new LegacyRandomSource(0L));
         styleRandom.setLargeFeatureWithSalt(ctx.seed(), ctx.chunkPos().x, ctx.chunkPos().z, 0x57e1e);
         return Style.pick(ctx.registryAccess(), biome, styleRandom) != null;
@@ -126,7 +128,7 @@ public final class CanalTownStructure extends Structure implements CoarseExisten
         int sea = ctx.chunkGenerator().getSeaLevel();
         Site biomeSite = coarse.site(sea);
         BlockPos biomeStub = biomeSite.pos(0, biomeSite.waterY + 2, 12);
-        Holder<Biome> biome = Site.biome(ctx, biomeStub.getX(), biomeStub.getY(), biomeStub.getZ());
+        Holder<Biome> biome = Site.styleBiome(ctx, biomeStub.getX(), biomeStub.getY(), biomeStub.getZ());   // MM-D587: the darker biome of the footprint
         WorldgenRandom styleRandom = new WorldgenRandom(new LegacyRandomSource(0L));
         styleRandom.setLargeFeatureWithSalt(ctx.seed(), ctx.chunkPos().x, ctx.chunkPos().z, 0x57e1e);
         Style style = Style.pick(ctx.registryAccess(), biome, styleRandom);

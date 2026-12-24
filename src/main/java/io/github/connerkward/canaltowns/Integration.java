@@ -32,7 +32,7 @@ import java.util.Set;
  * Hooks a generated town into the network, the way the road bridge does: when its start chunk loads,
  * queue it; on the server tick, once per town (persisted), register the VILLAGE node with Caravan Roads, adopt its
  * own quays/piers as its port with ports-mod (no ports-mod dock is built in it; ports-mod's adopted-docks pass skips
- * any structure id containing "canal"), and place civ-layer contract boards. All calls are reflective soft
+ * any structure id containing "canal"), and place Contracts and Crates contract boards. All calls are reflective soft
  * dependencies. Nothing here searches for structures or replays starts: the start comes from the loaded chunk.
  */
 public final class Integration {
@@ -144,15 +144,18 @@ public final class Integration {
 
     private static void board(ServerLevel level, BlockPos pos, String node, String kind) {
         try {
-            Class<?> boards = Class.forName("io.github.connerkward.civlayer.contracts.board.ContractBoards");
-            Class<?> rk = Class.forName("io.github.connerkward.civlayer.contracts.RouteKind");
+            // Contracts and Crates (tradewind_contracts): ContractsApi.boards().place(level, pos, node, RouteKind, label)
+            Class<?> api = Class.forName("io.github.connerkward.contracts.api.ContractsApi");
+            Class<?> boardsType = Class.forName("io.github.connerkward.contracts.api.ContractsApi$Boards");
+            Class<?> rk = Class.forName("io.github.connerkward.contracts.route.RouteKind");
             @SuppressWarnings({"unchecked", "rawtypes"})
             Object kindValue = Enum.valueOf((Class<Enum>) rk, kind);
-            boards.getMethod("place", ServerLevel.class, BlockPos.class, String.class, rk, String.class)
-                    .invoke(null, level, pos, node, kindValue, "");
+            Object boards = api.getMethod("boards").invoke(null);
+            boardsType.getMethod("place", ServerLevel.class, BlockPos.class, String.class, rk, String.class)
+                    .invoke(boards, level, pos, node, kindValue, "");
         } catch (ClassNotFoundException ignored) {
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            CanalTowns.LOG.warn("[canaltowns] civ-layer board failed: {}", ex.toString());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            CanalTowns.LOG.warn("[canaltowns] contract board failed: {}", ex.toString());
         }
     }
 

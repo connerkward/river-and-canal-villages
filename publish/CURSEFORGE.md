@@ -22,7 +22,7 @@ It just happens as you explore. Follow a river through flat country and look for
 - **Biome village mods:** houses come from whichever village would have generated.
 - **Tradewind Lib:** required, and it keeps towns apart and on solid ground.
 - **Caravan Roads, Lost Cities, Country Roads:** towns connect to their roads and stay clear of cities.
-- **Create: Windmill, WaterWheel and Drawbridge Villages:** add mills, wheels and a lifting bridge.
+- **Create: Windmill Villages, Create: WaterWheel Villages and Create: Drawbridge Villages:** add mills, wheels and a lifting bridge.
 - [Rugged Cliff Villages](https://modrinth.com/mod/rugged-cliff-villages) covers gorge and cliff towns.
 
 ## Requirements

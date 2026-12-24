@@ -1,5 +1,7 @@
 package io.github.connerkward.canaltowns;
 
+import io.github.connerkward.tradewindlib.TownWallPiece;
+
 import io.github.connerkward.tradewindlib.SettlementSupportFeature;
 
 import com.mojang.serialization.Codec;
@@ -98,7 +100,7 @@ final class VillageSpikesFeature extends Feature<NoneFeatureConfiguration> {
                         List<SpikePlan.Piece> pieces = new ArrayList<>();
                         List<SpikePlan.Anchor> wall = new ArrayList<>();
                         for (StructurePiece p : start.getPieces()) {
-                            if (p instanceof TownWallPiece tw) { wall.addAll(tw.spikeAnchors()); continue; }   // its box is the whole ring: anchors only
+                            if (p instanceof TownWallPiece tw) { wall.addAll(WallAnchors.of(tw)); continue; }   // its box is the whole ring: anchors only
                             if (p instanceof OldCityPiece) continue;   // the canal town's river/quay/street container: its box is the whole town plus margin
                             BoundingBox b = p.getBoundingBox();
                             String name = describe(p);

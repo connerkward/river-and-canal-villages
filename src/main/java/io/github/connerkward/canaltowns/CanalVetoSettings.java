@@ -25,4 +25,10 @@ final class CanalVetoSettings implements VetoSettings {
     public boolean lostCityVeto() { return CanalTowns.LOST_CITY_VETO.get(); }
     public Pattern surfaceWaterPattern() { return CanalTowns.surfaceWaterPattern(); }
     public double surfaceWaterMaxShare() { return CanalTowns.SURFACE_WATER_MAX.get(); }
+    public boolean terrainFitEnabled() { return CanalTowns.TERRAIN_FIT_ON.get(); }
+    public int terrainFitTolerance() { return CanalTowns.TERRAIN_FIT_TOLERANCE.get(); }
+    public double terrainFitMaxHang() { return CanalTowns.TERRAIN_FIT_MAX_HANG.get(); }
+    public int terrainFitMaxSink() { return CanalTowns.TERRAIN_FIT_MAX_SINK.get(); }
+    public int terrainFitMaxShift() { return CanalTowns.TERRAIN_FIT_MAX_SHIFT.get(); }
+    public Pattern terrainFitExemptPattern() { return CanalTowns.terrainFitExemptPattern(); }
 }

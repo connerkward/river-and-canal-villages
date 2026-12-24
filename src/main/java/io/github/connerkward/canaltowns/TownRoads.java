@@ -1,5 +1,7 @@
 package io.github.connerkward.canaltowns;
 
+import io.github.connerkward.tradewindlib.TownWallPiece;
+
 import io.github.connerkward.tradewindlib.Plan;
 
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -24,7 +26,7 @@ public final class TownRoads {
     public static List<int[]> gates(StructurePiece p) {
         List<int[]> out = new ArrayList<>();
         if (!(p instanceof TownWallPiece w)) return out;
-        for (SpikePlan.Anchor a : w.spikeAnchors()) {
+        for (SpikePlan.Anchor a : WallAnchors.of(w)) {
             if (a.kind() == SpikePlan.Kind.FLANK) out.add(new int[]{a.x(), a.z(), Integer.signum(a.fx()), Integer.signum(a.fz()), a.halfWidth(), Math.max(w.gateFloorAt(a.x(), a.z()), w.site.waterY + 1)});
         }
         return out;

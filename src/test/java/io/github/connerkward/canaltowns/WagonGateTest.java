@@ -30,13 +30,16 @@ class WagonGateTest {
         }
     }
 
-    @Test void mainGateRunGetsWagonHeightSideGatesStaySmall() {
+    @Test void everyRoadGateRunGetsWagonHeight() {
         byte[] t = new byte[30];
         Arrays.fill(t, (byte) TownWallPiece.WALL);
         for (int i = 3; i < 6; i++) t[i] = (byte) TownWallPiece.GATE;                    // a 3-wide side gate
         for (int i = 10; i < 10 + WagonGate.MAIN_W; i++) t[i] = (byte) TownWallPiece.GATE;
         int[] h = WallRing.clearHeights(t);
-        assertEquals(3, h[4]);
+        assertEquals(3, h[4]);                                                             // a 3-wide pedestrian gate stays low
+        byte[] r = new byte[10]; Arrays.fill(r, (byte) TownWallPiece.WALL);
+        for (int i = 2; i < 2 + WagonGate.ENTRY_W; i++) r[i] = (byte) TownWallPiece.GATE;   // a road side gate (4 wide) is wagon high too
+        assertEquals(WagonGate.MAIN_H, WallRing.clearHeights(r)[3]);
         assertEquals(WagonGate.MAIN_H, h[10]); assertEquals(WagonGate.MAIN_H, h[16]);
         assertEquals(0, h[0]);
     }

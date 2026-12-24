@@ -2,6 +2,7 @@ package io.github.connerkward.canaltowns;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.connerkward.tradewindlib.*;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

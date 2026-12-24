@@ -10,17 +10,13 @@ import io.github.connerkward.tradewindlib.Site;
 
 import io.github.connerkward.tradewindlib.BridgeGen;
 
-import io.github.connerkward.tradewindlib.Style;
 
-import io.github.connerkward.tradewindlib.Palettes;
+import io.github.connerkward.tradewindlib.LocalWood;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
@@ -34,7 +30,7 @@ import java.util.Optional;
 
 /**
  * {@code tradewind_canal_villages:bridge}: the ancient stone bridge with a later timber retrofit ({@code variant "retrofit"}) or the illager bridge
- * outpost ({@code "illager"}) over a sea-level river with land on both banks (DECISIONS 2026-12-09). Both are off by default
+ * outpost ({@code "illager"}) over a sea-level river with land on both banks (DECISIONS 2026-12-09). Both are on by default
  * ({@code ancientBridges}, {@code illagerBridges}). The layout is noise-only like {@link Site}: probes across the river along the crossing
  * line fix the bridge's rows, deck height and approaches; the camp elements are placed on probed flat ground beside the road, off the
  * approach corridor, never in water. Spawns: the structure JSON's {@code spawn_overrides} (outpost-style pillager / vindicator, in
@@ -166,11 +162,6 @@ public final class BridgeStructure extends Structure implements CoarseExistence 
 
     record Layout(List<BridgePiece> pieces, int[] top, int v0, int D, int water) {}
 
-    /** Footprint rectangle in site (u, v). */
-    private record Rect(int u0, int v0, int u1, int v1) {
-        boolean hit(Rect o, int pad) { return u0 - pad <= o.u1 && o.u0 - pad <= u1 && v0 - pad <= o.v1 && o.v0 - pad <= v1; }
-    }
-
     private Layout layout(GenerationContext ctx, Site site, WorldgenRandom rnd) {
         int wy = site.waterY;
         // 1. the crossing line u = 0: probe every block from 14 rows into the river's far land to 70 rows into the near land
@@ -204,25 +195,20 @@ public final class BridgeStructure extends Structure implements CoarseExistence 
         if (D - Math.min(top[0], top[top.length - 1]) > APPROACH + 2) return null;
         for (int i = 0; i < top.length; i++) if (top[i] > D + 1 && !(i >= APPROACH - 0 && i < top.length - APPROACH)) return null;   // the approach must not need a deep cutting
         int v0 = vMin + a0;
-        // 2. style: wood from the biome's palette
-        Holder<Biome> biome = Site.biome(ctx, site.ox, wy, site.oz);
-        WorldgenRandom sr = new WorldgenRandom(new LegacyRandomSource(0L));
-        sr.setLargeFeatureWithSalt(ctx.seed(), ctx.chunkPos().x, ctx.chunkPos().z, 0x57e1f);
-        Style style = Style.pick(ctx.registryAccess(), biome, sr);
-        String palette = style == null ? "plains" : style.palette();
-        String planks = BuiltInRegistries.BLOCK.getKey(Palettes.block(palette, "planks", net.minecraft.world.level.block.Blocks.OAK_PLANKS)).getPath();
-        String wood = planks.endsWith("_planks") ? planks.substring(0, planks.length() - 7) : "oak";
+        // 2. the timber: cut where the bridge stands
+        if (spires(ctx, site, wy + D, v0, top.length)) return null;
+        String wood = localWood(ctx, site, wy, v0 + top.length / 2);
         long seed = ctx.seed() ^ ctx.chunkPos().toLong() * 0x9E3779B97F4A7C15L;
         boolean ill = illager();
         List<BridgePiece> out = new ArrayList<>();
         out.add(new BridgePiece(site, BridgePiece.BRIDGE, variant, 0, v0, wy, 0, seed, 0, 0, D, top, wood, ill, ill ? 0.85 : 0.7));
         if (!ill) return new Layout(out, top, v0, D, water);
         // 3. the camp
-        List<Rect> taken = new ArrayList<>();
-        taken.add(new Rect(-7, v0 - 2, 7, v0 + top.length + 1));
+        List<CampRect> taken = new ArrayList<>();
+        taken.add(new CampRect(-7, v0 - 2, 7, v0 + top.length + 1));
         int vN = v0 + top.length, vF = v0 - 1;                      // first row beyond the near / far approach
-        place(ctx, site, out, taken, BridgePiece.BARRICADE, ill, 0, vN + 1, 0, seed + 1, 0, 0, wood);
-        place(ctx, site, out, taken, BridgePiece.BARRICADE, ill, 0, vF - 1, 2, seed + 2, 0, 0, wood);
+        barricade(ctx, site, out, taken, ill, vN, 1, seed + 1, wood);
+        barricade(ctx, site, out, taken, ill, vF, -1, seed + 2, wood);
         for (int k = 0; k < 8; k++) if (place(ctx, site, out, taken, BridgePiece.TOWER, ill, (k % 2 == 0 ? 1 : -1) * (9 + k / 2 * 3), vN + 4 + k % 3 * 2, 0, seed + 3, 5, 0, wood)) break;
         for (int k = 0; k < 8; k++) if (place(ctx, site, out, taken, BridgePiece.TOWER, ill, (k % 2 == 0 ? -1 : 1) * (9 + k / 2 * 3), vF - 5 - k % 3 * 2, 0, seed + 4, 5, 0, wood)) break;
         int fu = -11, fv = vN + 13;
@@ -283,29 +269,24 @@ public final class BridgeStructure extends Structure implements CoarseExistence 
         int v0 = -GORGE_REACH;
         int[] top = gs.top();
         // trim to the approach rows plus a margin, so the piece is no wider than the crossing
-        int lo = gs.a() - GORGE_APPROACH - 1, hi = gs.b() + GORGE_APPROACH + 1;
+        int lo = Math.max(0, gs.a() - GORGE_APPROACH - 1), hi = Math.min(top.length - 1, gs.b() + GORGE_APPROACH + 1);   // MM-D634: the wider search finds gorges whose approach rows touch the line's end (arraycopy -1)
         int[] trimmed = new int[hi - lo + 1];
         System.arraycopy(top, lo, trimmed, 0, trimmed.length);
         v0 += lo;
 
-        Holder<Biome> biome = Site.biome(ctx, site.ox, rim, site.oz);
-        WorldgenRandom sr = new WorldgenRandom(new LegacyRandomSource(0L));
-        sr.setLargeFeatureWithSalt(ctx.seed(), ctx.chunkPos().x, ctx.chunkPos().z, 0x57e1f);
-        Style style = Style.pick(ctx.registryAccess(), biome, sr);
-        String palette = style == null ? "plains" : style.palette();
-        String planks = BuiltInRegistries.BLOCK.getKey(Palettes.block(palette, "planks", net.minecraft.world.level.block.Blocks.OAK_PLANKS)).getPath();
-        String wood = planks.endsWith("_planks") ? planks.substring(0, planks.length() - 7) : "oak";
+        if (spires(ctx, site, rim, v0, trimmed.length)) return null;
+        String wood = localWood(ctx, site, rim, v0 + trimmed.length / 2);
         long seed = ctx.seed() ^ ctx.chunkPos().toLong() * 0x9E3779B97F4A7C15L;
         boolean ill = illager();
         List<BridgePiece> out = new ArrayList<>();
         out.add(new BridgePiece(site, BridgePiece.BRIDGE, variant, 0, v0, rim, 0, seed, 0, 0, 0, trimmed, wood, ill, ill ? 0.85 : 0.7));
         if (!ill) return new Layout(out, trimmed, v0, 0, 0);
 
-        List<Rect> taken = new ArrayList<>();
-        taken.add(new Rect(-7, v0 - 1, 7, v0 + trimmed.length + 1));
+        List<CampRect> taken = new ArrayList<>();
+        taken.add(new CampRect(-7, v0 - 1, 7, v0 + trimmed.length + 1));
         int vN = v0 + trimmed.length, vF = v0 - 1;
-        place(ctx, site, out, taken, BridgePiece.BARRICADE, ill, 0, vN + 1, 0, seed + 1, 0, 0, wood);
-        place(ctx, site, out, taken, BridgePiece.BARRICADE, ill, 0, vF - 1, 2, seed + 2, 0, 0, wood);
+        barricade(ctx, site, out, taken, ill, vN, 1, seed + 1, wood);
+        barricade(ctx, site, out, taken, ill, vF, -1, seed + 2, wood);
         for (int k = 0; k < 8; k++) if (place(ctx, site, out, taken, BridgePiece.TOWER, ill, (k % 2 == 0 ? 1 : -1) * (9 + k / 2 * 3), vN + 4 + k % 3 * 2, 0, seed + 3, 5, 0, wood)) break;
         for (int k = 0; k < 8; k++) if (place(ctx, site, out, taken, BridgePiece.TOWER, ill, (k % 2 == 0 ? -1 : 1) * (9 + k / 2 * 3), vF - 5 - k % 3 * 2, 0, seed + 4, 5, 0, wood)) break;
         int fu = -11, fv = vN + 13;
@@ -341,15 +322,37 @@ public final class BridgeStructure extends Structure implements CoarseExistence 
         return new Layout(out, trimmed, v0, 0, 0);
     }
 
+    private static String localWood(GenerationContext ctx, Site site, int y, int v) {
+        String wood = LocalWood.at(ctx, site.x(0, v), y, site.z(0, v));
+        CanalTowns.LOG.info("[canaltowns] bridge at chunk {}: timber {}", ctx.chunkPos(), wood);
+        return wood;
+    }
+
+    /** The barricade across one road end: as near the bridge as the ground allows, a few rows further out on a slope (MM-361: the savanna gorge had none). */
+    private void barricade(GenerationContext ctx, Site site, List<BridgePiece> out, List<CampRect> taken, boolean ill, int end, int dir, long seed, String wood) {
+        for (int off = CampRect.BARRICADE_OFF; off <= CampRect.BARRICADE_OFF + 8; off += 2)
+            if (place(ctx, site, out, taken, BridgePiece.BARRICADE, ill, 0, end + dir * off, dir > 0 ? 0 : 2, seed, 0, 0, wood)) return;
+    }
+
+    /**
+     * Eroded badlands grow their spires after the terrain noise, so no height probe sees them: one stood through a gorge bridge (MM-361).
+     * True when that biome touches the crossing.
+     */
+    private static boolean spires(GenerationContext ctx, Site site, int y, int v0, int len) {
+        for (int v = v0; v < v0 + len + 4; v += 4) for (int u = -8; u <= 8; u += 8)
+            if (Site.biome(ctx, site.x(u, v), y, site.z(u, v)).is(net.minecraft.world.level.biome.Biomes.ERODED_BADLANDS)) return true;
+        return false;
+    }
+
     /** Place one camp part at (ou, ov) if the ground under its footprint is dry and level enough and it misses everything already placed. */
-    private boolean place(GenerationContext ctx, Site site, List<BridgePiece> out, List<Rect> taken, String part, boolean ill, int ou, int ov, int rot, long seed,
+    private boolean place(GenerationContext ctx, Site site, List<BridgePiece> out, List<CampRect> taken, String part, boolean ill, int ou, int ov, int rot, long seed,
                           int a, int b, String wood) {
         BridgePiece probe = new BridgePiece(site, part, variant, ou, ov, site.waterY + 1, rot, seed, a, b, 0, new int[0], wood, true, 0);
         BoundingBox bb = probe.getBoundingBox();
         int u0 = Math.min(site.u(bb.minX(), bb.minZ()), site.u(bb.maxX(), bb.maxZ())), u1 = Math.max(site.u(bb.minX(), bb.minZ()), site.u(bb.maxX(), bb.maxZ()));
         int v0 = Math.min(site.v(bb.minX(), bb.minZ()), site.v(bb.maxX(), bb.maxZ())), v1 = Math.max(site.v(bb.minX(), bb.minZ()), site.v(bb.maxX(), bb.maxZ()));
-        Rect r = new Rect(u0, v0, u1, v1);
-        for (Rect t : taken) if (t.hit(r, 1)) return false;
+        CampRect r = new CampRect(u0, v0, u1, v1);
+        for (CampRect t : taken) if (t.hit(r, 1)) return false;
         int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
         boolean gorge = gorge();
         for (int i = 0; i <= 2; i++) for (int j = 0; j <= 2; j++) {
